@@ -1428,10 +1428,10 @@ export const dashboardRepository = {
 		let financialSummary = null;
 		if (canViewFinancials) {
 			const obligations = await paymentRepository.listObligations(workspaceId);
-			let totalAgreed = 0n;
-			let totalPaid = 0n;
-			let outstanding = 0n;
-			let overdue = 0n;
+			let totalAgreed = BigInt(0);
+			let totalPaid = BigInt(0);
+			let outstanding = BigInt(0);
+			let overdue = BigInt(0);
 
 			for (const o of obligations) {
 				const summary = calculatePaymentSummary(

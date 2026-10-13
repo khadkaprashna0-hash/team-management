@@ -3,7 +3,6 @@ import {
 	paymentService,
 	taskService,
 	transferService,
-	workspaceService,
 } from "@/server/services";
 
 describe("Services Integration Tests", () => {
@@ -91,7 +90,7 @@ describe("Services Integration Tests", () => {
 				task.id,
 				"Step 1",
 			);
-			const sub2 = await taskService.addSubtask(
+			const _sub2 = await taskService.addSubtask(
 				ownerId,
 				workspaceId,
 				task.id,

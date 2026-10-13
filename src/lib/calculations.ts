@@ -1,5 +1,9 @@
 import type { DerivedPaymentStatus, PaymentRecord, Subtask } from "@/types";
 
+const ZERO = BigInt(0);
+const HUNDRED = BigInt(100);
+const TEN = BigInt(10);
+
 /**
  * Converts a decimal string (e.g. "15000.50" or "100") to integer minor units (cents)
  * to avoid floating-point inaccuracies.
@@ -7,7 +11,7 @@ import type { DerivedPaymentStatus, PaymentRecord, Subtask } from "@/types";
 export const toCents = (amountStr: string | number): bigint => {
 	const str =
 		typeof amountStr === "number" ? amountStr.toFixed(2) : amountStr.trim();
-	if (!str) return 0n;
+	if (!str) return ZERO;
 
 	const parts = str.split(".");
 	const whole = parts[0] || "0";
@@ -20,7 +24,7 @@ export const toCents = (amountStr: string | number): bigint => {
 
 	const isNegative = whole.startsWith("-");
 	const cleanWhole = isNegative ? whole.slice(1) : whole;
-	const cents = BigInt(cleanWhole) * 100n + BigInt(fraction);
+	const cents = BigInt(cleanWhole) * HUNDRED + BigInt(fraction);
 
 	return isNegative ? -cents : cents;
 };
@@ -29,11 +33,11 @@ export const toCents = (amountStr: string | number): bigint => {
  * Converts integer minor units back to a formatted 2-decimal string.
  */
 export const fromCents = (cents: bigint): string => {
-	const isNegative = cents < 0n;
+	const isNegative = cents < ZERO;
 	const absCents = isNegative ? -cents : cents;
-	const whole = absCents / 100n;
-	const remainder = absCents % 100n;
-	const fraction = remainder < 10n ? `0${remainder}` : remainder.toString();
+	const whole = absCents / HUNDRED;
+	const remainder = absCents % HUNDRED;
+	const fraction = remainder < TEN ? `0${remainder}` : remainder.toString();
 
 	return `${isNegative ? "-" : ""}${whole}.${fraction}`;
 };
@@ -63,7 +67,7 @@ export const calculatePaymentSummary = (
 	const agreedCents = toCents(agreedAmountStr);
 
 	// Sum only non-reversed payment records
-	let paidCents = 0n;
+	let paidCents = ZERO;
 	for (const record of records) {
 		if (!record.isReversed) {
 			paidCents += toCents(record.amount);
@@ -71,10 +75,10 @@ export const calculatePaymentSummary = (
 	}
 
 	const balanceCents = agreedCents - paidCents;
-	const outstandingCents = balanceCents > 0n ? balanceCents : 0n;
+	const outstandingCents = balanceCents > ZERO ? balanceCents : ZERO;
 
 	let status: DerivedPaymentStatus = "unpaid";
-	if (paidCents <= 0n) {
+	if (paidCents <= ZERO) {
 		status = "unpaid";
 	} else if (paidCents >= agreedCents) {
 		status = "paid";
@@ -83,7 +87,7 @@ export const calculatePaymentSummary = (
 	}
 
 	let isOverdue = false;
-	if (dueDateStr && outstandingCents > 0n) {
+	if (dueDateStr && outstandingCents > ZERO) {
 		const dueDate = new Date(dueDateStr);
 		isOverdue = dueDate.getTime() < Date.now();
 	}
@@ -107,11 +111,11 @@ export const canAcceptPayment = (
 	const agreedCents = toCents(agreedAmountStr);
 	const newPaymentCents = toCents(newPaymentAmountStr);
 
-	if (newPaymentCents <= 0n) {
+	if (newPaymentCents <= ZERO) {
 		return { valid: false, error: "Payment amount must be greater than zero." };
 	}
 
-	let paidCents = 0n;
+	let paidCents = ZERO;
 	for (const record of existingRecords) {
 		if (!record.isReversed) {
 			paidCents += toCents(record.amount);

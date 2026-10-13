@@ -12,18 +12,18 @@ import type { PaymentRecord, Subtask } from "@/types";
 describe("calculations library", () => {
 	describe("toCents and fromCents", () => {
 		it("accurately converts decimal strings to bigint cents", () => {
-			expect(toCents("15000.00")).toBe(1500000n);
-			expect(toCents("15000.5")).toBe(1500050n);
-			expect(toCents("15000.59")).toBe(1500059n);
-			expect(toCents("0")).toBe(0n);
-			expect(toCents("0.05")).toBe(5n);
+			expect(toCents("15000.00")).toBe(BigInt(1500000));
+			expect(toCents("15000.5")).toBe(BigInt(1500050));
+			expect(toCents("15000.59")).toBe(BigInt(1500059));
+			expect(toCents("0")).toBe(BigInt(0));
+			expect(toCents("0.05")).toBe(BigInt(5));
 		});
 
 		it("accurately converts bigint cents back to 2-decimal strings", () => {
-			expect(fromCents(1500000n)).toBe("15000.00");
-			expect(fromCents(1500050n)).toBe("15000.50");
-			expect(fromCents(5n)).toBe("0.05");
-			expect(fromCents(0n)).toBe("0.00");
+			expect(fromCents(BigInt(1500000))).toBe("15000.00");
+			expect(fromCents(BigInt(1500050))).toBe("15000.50");
+			expect(fromCents(BigInt(5))).toBe("0.05");
+			expect(fromCents(BigInt(0))).toBe("0.00");
 		});
 	});
 

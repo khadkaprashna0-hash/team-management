@@ -46,7 +46,8 @@ export const getAuthenticatedContext = async (
 	const user = await userRepository.getById(userId);
 	if (!user) throw new Error("Unauthorized: User not found.");
 
-	const targetWorkspaceId = workspaceId || (await workspaceRepository.listForUser(userId))[0]?.id;
+	const targetWorkspaceId =
+		workspaceId || (await workspaceRepository.listForUser(userId))[0]?.id;
 	if (!targetWorkspaceId) {
 		throw new Error("No active workspace found for user.");
 	}
@@ -58,7 +59,8 @@ export const getAuthenticatedContext = async (
 		targetWorkspaceId,
 		userId,
 	);
-	if (!membership) throw new Error("Forbidden: Not a member of this workspace.");
+	if (!membership)
+		throw new Error("Forbidden: Not a member of this workspace.");
 
 	return { user, workspace, membership };
 };
@@ -219,7 +221,9 @@ export const taskService = {
 		if (!task) return null;
 
 		// Mask financial obligation if unauthorized
-		if (!canViewFinancials({ userId, workspaceId, role: membership.role }, task)) {
+		if (
+			!canViewFinancials({ userId, workspaceId, role: membership.role }, task)
+		) {
 			task.paymentObligation = null;
 		}
 		return task;
@@ -345,10 +349,7 @@ export const transferService = {
 
 		// Verify eligibility
 		if (
-			!canInitiateTransfer(
-				{ userId, workspaceId, role: membership.role },
-				task,
-			)
+			!canInitiateTransfer({ userId, workspaceId, role: membership.role }, task)
 		) {
 			throw new Error("Forbidden: Not authorized to transfer this task.");
 		}
