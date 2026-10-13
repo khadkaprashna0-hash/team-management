@@ -232,13 +232,20 @@ export default function KanbanBoardPage() {
 			status: TaskStatus;
 		}) => {
 			const res = await fetch(`/api/tasks/${taskId}/status`, {
-				method: "POST", // or PATCH
+				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ status, position: 0 }),
 			});
 			if (!res.ok) {
-				const err = await res.json();
-				throw new Error(err.error || "Failed to update status");
+				const text = await res.text();
+				let errorMsg = "Failed to update status";
+				try {
+					const json = JSON.parse(text);
+					errorMsg = json.error || errorMsg;
+				} catch {
+					if (text) errorMsg = text;
+				}
+				throw new Error(errorMsg);
 			}
 			return res.json();
 		},

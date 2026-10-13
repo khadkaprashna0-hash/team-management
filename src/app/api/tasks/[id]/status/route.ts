@@ -26,3 +26,5 @@ export const PATCH = async (
 		return NextResponse.json({ error: message }, { status: 400 });
 	}
 };
+
+export const POST = PATCH;
