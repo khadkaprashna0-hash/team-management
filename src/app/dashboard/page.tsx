@@ -119,8 +119,7 @@ export default function DashboardPage() {
 	const pendingIncomingTransfers =
 		transfers?.filter((t) => t.status === "pending") || [];
 	const _myTasks =
-		tasks?.filter((t) => t.assigneeId === "usr-alex-owner" || !t.assigneeId) ||
-		[];
+		tasks?.filter((t) => t.assigneeId === "usr-admin" || !t.assigneeId) || [];
 	const upcomingTasks =
 		tasks
 			?.filter((t) => t.dueDate && t.status !== "done")

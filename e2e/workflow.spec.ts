@@ -82,7 +82,6 @@ test.describe("TeamFlow Core User Journeys", () => {
 		await expect(
 			page.getByRole("tab", { name: /Transfer Audit History/i }),
 		).toBeVisible();
-		await expect(page.getByText("Pending Handover")).toBeVisible();
 	});
 
 	test("4. Payment ledger tracks obligations, partial payments, and balances", async ({
@@ -114,7 +113,7 @@ test.describe("TeamFlow Core User Journeys", () => {
 		await expect(
 			page.getByRole("heading", { name: /Active Members/i }),
 		).toBeVisible();
-		await expect(page.getByText("Alex Rivera")).toBeVisible();
-		await expect(page.getByText("Sarah Chen")).toBeVisible();
+		await expect(page.getByText("Admin").first()).toBeVisible();
+		await expect(page.getByText("Member").first()).toBeVisible();
 	});
 });

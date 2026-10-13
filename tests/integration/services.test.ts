@@ -6,62 +6,61 @@ import {
 } from "@/server/services";
 
 describe("Services Integration Tests", () => {
-	const ownerId = "usr-alex-owner";
-	const memberElenaId = "usr-elena-member";
-	const memberDavidId = "usr-david-member";
+	const ownerId = "usr-admin";
+	const memberId = "usr-member";
 	const workspaceId = "ws-teamflow-core";
 
 	describe("Task and Transfer Workflows", () => {
 		it("creates, retrieves, and transfers a task end-to-end", async () => {
-			// 1. Create a task
+			// 1. Create a task assigned to member
 			const created = await taskService.createTask(ownerId, workspaceId, {
 				title: "Implement Realtime Dashboard Sync",
 				description: "Verify optimistic websocket updates and fallbacks.",
 				status: "in_progress",
 				priority: "high",
-				assigneeId: memberElenaId,
+				assigneeId: memberId,
 			});
 
 			expect(created.id).toBeDefined();
 			expect(created.title).toBe("Implement Realtime Dashboard Sync");
-			expect(created.assigneeId).toBe(memberElenaId);
+			expect(created.assigneeId).toBe(memberId);
 
-			// 2. Elena initiates transfer to David
+			// 2. Member initiates transfer to Admin
 			const transfer = await transferService.requestTransfer(
-				memberElenaId,
+				memberId,
 				workspaceId,
 				created.id,
-				memberDavidId,
-				"David specializes in sync engines.",
+				ownerId,
+				"Need Admin to review and accept handover.",
 			);
 
 			expect(transfer.status).toBe("pending");
-			expect(transfer.toUserId).toBe(memberDavidId);
-			expect(transfer.fromUserId).toBe(memberElenaId);
+			expect(transfer.toUserId).toBe(ownerId);
+			expect(transfer.fromUserId).toBe(memberId);
 
 			// 3. Prevent duplicate transfer while pending
 			await expect(
 				transferService.requestTransfer(
-					memberElenaId,
+					memberId,
 					workspaceId,
 					created.id,
 					ownerId,
 				),
 			).rejects.toThrow("already has a pending transfer");
 
-			// 4. Prevent unauthorized member from accepting
+			// 4. Prevent unauthorized member from accepting (cannot accept outgoing transfer)
 			await expect(
 				transferService.respondToTransfer(
-					memberElenaId, // Elena cannot accept her own outgoing transfer
+					memberId, // Member is not the recipient
 					workspaceId,
 					transfer.id,
 					"accept",
 				),
 			).rejects.toThrow("Forbidden");
 
-			// 5. David accepts the transfer
+			// 5. Admin accepts the transfer
 			const accepted = await transferService.respondToTransfer(
-				memberDavidId,
+				ownerId,
 				workspaceId,
 				transfer.id,
 				"accept",
@@ -69,13 +68,13 @@ describe("Services Integration Tests", () => {
 
 			expect(accepted.status).toBe("accepted");
 
-			// 6. Verify task assignee is now atomically updated to David
+			// 6. Verify task assignee is now atomically updated to Admin
 			const updatedTask = await taskService.getTask(
 				ownerId,
 				workspaceId,
 				created.id,
 			);
-			expect(updatedTask?.assigneeId).toBe(memberDavidId);
+			expect(updatedTask?.assigneeId).toBe(ownerId);
 		});
 
 		it("manages subtasks and computes progress accurately", async () => {
@@ -181,7 +180,7 @@ describe("Services Integration Tests", () => {
 
 		it("blocks members without financial permission from viewing ledger", async () => {
 			await expect(
-				paymentService.listObligations(memberElenaId, workspaceId),
+				paymentService.listObligations(memberId, workspaceId),
 			).rejects.toThrow("Forbidden");
 		});
 	});

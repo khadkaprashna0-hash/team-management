@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { userRepository, workspaceRepository } from "@/server/repositories";
 import type { UserProfile, Workspace } from "@/types";
@@ -10,7 +11,20 @@ export interface SessionContext {
 export const getSessionContext = async (
 	requestedWorkspaceId?: string,
 ): Promise<SessionContext> => {
-	let userId = "usr-alex-owner"; // Default fallback user for dev/testing
+	let userId = "usr-admin"; // Default fallback user for dev/testing (Admin account)
+
+	try {
+		const cookieStore = await cookies();
+		const activeUserCookie = cookieStore.get("teamflow_active_user")?.value;
+		if (
+			activeUserCookie &&
+			(activeUserCookie === "usr-admin" || activeUserCookie === "usr-member")
+		) {
+			userId = activeUserCookie;
+		}
+	} catch {
+		// Serverless or unconfigured environment fallback
+	}
 
 	try {
 		const supabase = await createServerSupabaseClient();
@@ -36,10 +50,14 @@ export const getSessionContext = async (
 		}
 	} catch {
 		// Serverless or unconfigured Supabase environment fallback
-		userId = "usr-alex-owner";
+		if (userId !== "usr-member") {
+			userId = "usr-admin";
+		}
 	}
 
-	const user = await userRepository.getById(userId);
+	const user =
+		(await userRepository.getById(userId)) ||
+		(await userRepository.getById("usr-admin"));
 	if (!user) {
 		throw new Error("Unable to resolve session user profile.");
 	}

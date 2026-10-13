@@ -1,6 +1,7 @@
 "use client";
 
 import {
+	ArrowLeftRight,
 	Bell,
 	Check,
 	CheckSquare,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,16 +37,37 @@ interface HeaderProps {
 	};
 }
 
-export const Header = ({
-	onMenuToggle,
-	user = {
-		name: "Alex Rivera",
-		email: "alex@teamflow.io",
-		role: "Workspace Owner",
-	},
-}: HeaderProps) => {
+export const Header = ({ onMenuToggle, user: propUser }: HeaderProps) => {
 	const { setTheme, theme } = useTheme();
-	const [unreadCount] = useState(1);
+	const [unreadCount] = useState(0);
+	const [activeUser, setActiveUser] = useState({
+		name: "Admin",
+		email: "admin@teamflow.io",
+		role: "Workspace Admin",
+		id: "usr-admin",
+	});
+
+	useEffect(() => {
+		const match = document.cookie.match(/teamflow_active_user=(usr-[a-z]+)/);
+		if (match && match[1] === "usr-member") {
+			setActiveUser({
+				name: "Member",
+				email: "member@teamflow.io",
+				role: "Workspace Member",
+				id: "usr-member",
+			});
+		} else {
+			setActiveUser({
+				name: "Admin",
+				email: "admin@teamflow.io",
+				role: "Workspace Admin",
+				id: "usr-admin",
+			});
+		}
+	}, []);
+
+	const user = propUser || activeUser;
+	const isMember = activeUser.id === "usr-member";
 
 	return (
 		<header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-border bg-background/80 px-4 sm:px-6 backdrop-blur-md">
@@ -203,6 +225,25 @@ export const Header = ({
 								<CheckSquare className="mr-2 h-4 w-4" />
 								Workspace Settings
 							</Link>
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
+						<DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground uppercase tracking-wider">
+							Switch Persona
+						</DropdownMenuLabel>
+						<DropdownMenuItem
+							onClick={async () => {
+								const nextUser = isMember ? "usr-admin" : "usr-member";
+								await fetch("/api/auth/switch", {
+									method: "POST",
+									headers: { "Content-Type": "application/json" },
+									body: JSON.stringify({ userId: nextUser }),
+								});
+								window.location.reload();
+							}}
+							className="cursor-pointer"
+						>
+							<ArrowLeftRight className="mr-2 h-4 w-4 text-primary" />
+							<span>Switch to {isMember ? "Admin" : "Member"}</span>
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem
