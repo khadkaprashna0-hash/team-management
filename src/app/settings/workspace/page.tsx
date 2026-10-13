@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Building2, Save } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Building2, Save } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,8 +21,10 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 export default function WorkspaceSettingsPage() {
+	const { isMember } = useCurrentUser();
 	const [workspaceName, setWorkspaceName] = useState("TeamFlow Studio");
 	const [slug, setSlug] = useState("teamflow-studio");
 	const [currency, setCurrency] = useState("NPR");
@@ -36,6 +38,26 @@ export default function WorkspaceSettingsPage() {
 			toast.success("Workspace parameters updated successfully!");
 		}, 400);
 	};
+
+	if (isMember) {
+		return (
+			<AppShell>
+				<Card className="border-destructive/30 bg-destructive/5 p-12 text-center max-w-xl mx-auto my-12">
+					<AlertTriangle className="mx-auto h-10 w-10 text-destructive" />
+					<h3 className="mt-4 text-xl font-bold text-foreground">
+						Access Restricted
+					</h3>
+					<p className="text-sm text-muted-foreground mt-2">
+						Workspace administration and organization parameters are restricted
+						to Workspace Administrators.
+					</p>
+					<Button asChild className="mt-6">
+						<Link href="/dashboard">Return to Dashboard</Link>
+					</Button>
+				</Card>
+			</AppShell>
+		);
+	}
 
 	return (
 		<AppShell>

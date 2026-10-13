@@ -80,12 +80,14 @@ export interface Project {
 	description?: string | null;
 	status: ProjectStatus;
 	managerId?: string | null;
+	memberIds?: string[];
 	startDate?: string | null;
 	dueDate?: string | null;
 	createdBy: string;
 	createdAt: string;
 	updatedAt: string;
 	manager?: UserProfile | null;
+	members?: UserProfile[];
 	taskStats?: {
 		total: number;
 		completed: number;

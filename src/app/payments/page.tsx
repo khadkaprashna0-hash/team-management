@@ -41,6 +41,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { formatCurrency } from "@/lib/calculations";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type {
 	PaymentMethod,
 	PaymentObligationWithSummary,
@@ -49,6 +50,7 @@ import type {
 
 export default function PaymentsPage() {
 	const queryClient = useQueryClient();
+	const { isMember } = useCurrentUser();
 
 	// Modal states
 	const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -266,18 +268,21 @@ export default function PaymentsPage() {
 			return o.status === statusFilter;
 		}) || [];
 
-	if (error) {
+	if (isMember || error) {
 		return (
 			<AppShell>
-				<Card className="border-destructive/30 bg-destructive/5 p-8 text-center">
-					<AlertTriangle className="mx-auto h-8 w-8 text-destructive" />
-					<h3 className="mt-3 font-semibold text-foreground">
+				<Card className="border-destructive/30 bg-destructive/5 p-12 text-center max-w-xl mx-auto my-12">
+					<AlertTriangle className="mx-auto h-10 w-10 text-destructive" />
+					<h3 className="mt-4 text-xl font-bold text-foreground">
 						Access Restricted
 					</h3>
-					<p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-						{error.message ||
-							"You do not possess financial management permissions to view the ledger."}
+					<p className="text-sm text-muted-foreground mt-2">
+						Payment tracking, financial ledger records, and monetary reporting
+						are strictly restricted to Workspace Administrators.
 					</p>
+					<Button asChild className="mt-6">
+						<Link href="/dashboard">Return to Dashboard</Link>
+					</Button>
 				</Card>
 			</AppShell>
 		);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	paymentService,
+	projectService,
 	taskService,
 	transferService,
 } from "@/server/services";
@@ -181,6 +182,117 @@ describe("Services Integration Tests", () => {
 		it("blocks members without financial permission from viewing ledger", async () => {
 			await expect(
 				paymentService.listObligations(memberId, workspaceId),
+			).rejects.toThrow("Forbidden");
+		});
+	});
+
+	describe("Role-Based Access Control (Admin vs Team Member)", () => {
+		it("enforces project permissions: admin can create/delete; member is forbidden", async () => {
+			// Member cannot create project
+			await expect(
+				projectService.createProject(memberId, workspaceId, {
+					name: "Unauthorized Project",
+				}),
+			).rejects.toThrow("Forbidden: Only administrators can create projects.");
+
+			// Admin can create project
+			const project = await projectService.createProject(ownerId, workspaceId, {
+				name: "Mobile App Initiative",
+				description: "Client mobile client build",
+				memberIds: [memberId],
+			});
+			expect(project.id).toBeDefined();
+			expect(project.memberIds).toContain(memberId);
+
+			// Member can view project because they are assigned
+			const memberProjects = await projectService.listProjects(
+				memberId,
+				workspaceId,
+			);
+			expect(memberProjects.some((p) => p.id === project.id)).toBe(true);
+
+			// Member cannot delete project
+			await expect(
+				projectService.deleteProject(memberId, workspaceId, project.id),
+			).rejects.toThrow("Forbidden: Only administrators can delete projects.");
+
+			// Admin can delete project
+			const deleted = await projectService.deleteProject(
+				ownerId,
+				workspaceId,
+				project.id,
+			);
+			expect(deleted).toBe(true);
+		});
+
+		it("enforces task permissions: member cannot create/delete; can only update assigned status", async () => {
+			// Member cannot create task
+			await expect(
+				taskService.createTask(memberId, workspaceId, {
+					title: "Unauthorized Task",
+					priority: "low",
+				}),
+			).rejects.toThrow("Forbidden: Only administrators can create tasks.");
+
+			// Admin creates task assigned to Member
+			const task = await taskService.createTask(ownerId, workspaceId, {
+				title: "Security Hardening",
+				assigneeId: memberId,
+				priority: "urgent",
+			});
+			expect(task.id).toBeDefined();
+
+			// Member can update their own task status
+			const updatedStatus = await taskService.updateTaskStatus(
+				memberId,
+				workspaceId,
+				task.id,
+				"in_progress",
+			);
+			expect(updatedStatus?.status).toBe("in_progress");
+
+			// Member cannot reassign task
+			await expect(
+				taskService.updateTask(memberId, workspaceId, task.id, {
+					assigneeId: "usr-other",
+				}),
+			).rejects.toThrow("Forbidden: Team members cannot reassign tasks.");
+
+			// Member cannot delete task
+			await expect(
+				taskService.deleteTask(memberId, workspaceId, task.id),
+			).rejects.toThrow("Forbidden: Only administrators can delete tasks.");
+
+			// Admin can delete task
+			const deleted = await taskService.deleteTask(
+				ownerId,
+				workspaceId,
+				task.id,
+			);
+			expect(deleted).toBe(true);
+		});
+
+		it("completely denies team member access to financial APIs and obligations", async () => {
+			await expect(
+				paymentService.listObligations(memberId, workspaceId),
+			).rejects.toThrow("Forbidden");
+
+			await expect(
+				paymentService.createObligation(memberId, workspaceId, {
+					taskId: "task-1",
+					payerName: "Client",
+					payeeName: "Agency",
+					agreedAmount: "10000.00",
+				}),
+			).rejects.toThrow("Forbidden");
+
+			await expect(
+				paymentService.recordPayment(memberId, workspaceId, {
+					obligationId: "ob-1",
+					amount: "5000.00",
+					paymentDate: new Date().toISOString(),
+					paymentMethod: "bank_transfer",
+				}),
 			).rejects.toThrow("Forbidden");
 		});
 	});

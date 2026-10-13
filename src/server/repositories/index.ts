@@ -79,14 +79,136 @@ class MemoryDataStore {
 		},
 	];
 	invitations: WorkspaceInvitation[] = [];
-	projects: Project[] = [];
-	tasks: Task[] = [];
-	subtasks: Subtask[] = [];
+	projects: Project[] = [
+		{
+			id: "proj-core-platform",
+			workspaceId: SEED_WORKSPACE.id,
+			name: "Enterprise Client Portal",
+			description:
+				"Core dashboard and workflow automation platform for client deliverables.",
+			status: "active",
+			managerId: "usr-admin",
+			memberIds: ["usr-member"],
+			startDate: new Date(Date.now() - 7 * 86400000).toISOString(),
+			dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
+			createdBy: "usr-admin",
+			createdAt: new Date(Date.now() - 7 * 86400000).toISOString(),
+			updatedAt: new Date(Date.now() - 7 * 86400000).toISOString(),
+		},
+	];
+	tasks: Task[] = [
+		{
+			id: "task-member-1",
+			referenceNum: 101,
+			workspaceId: SEED_WORKSPACE.id,
+			projectId: "proj-core-platform",
+			title: "Implement Role-Based Security & Middleware",
+			description:
+				"Configure server-side session authorization guards for Admin and Member accounts.",
+			status: "in_progress",
+			priority: "high",
+			boardPosition: 0,
+			assigneeId: "usr-member",
+			reviewerId: "usr-admin",
+			dueDate: new Date(Date.now() + 2 * 86400000).toISOString(),
+			createdBy: "usr-admin",
+			createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
+			updatedAt: new Date().toISOString(),
+		},
+		{
+			id: "task-member-2",
+			referenceNum: 102,
+			workspaceId: SEED_WORKSPACE.id,
+			projectId: "proj-core-platform",
+			title: "Setup Data Models & Migrations",
+			description:
+				"Ensure user profiles and role enums are properly indexed in PostgreSQL.",
+			status: "done",
+			priority: "medium",
+			boardPosition: 0,
+			assigneeId: "usr-member",
+			reviewerId: "usr-admin",
+			dueDate: new Date(Date.now() - 1 * 86400000).toISOString(),
+			completedDate: new Date().toISOString(),
+			createdBy: "usr-admin",
+			createdAt: new Date(Date.now() - 5 * 86400000).toISOString(),
+			updatedAt: new Date().toISOString(),
+		},
+		{
+			id: "task-admin-1",
+			referenceNum: 103,
+			workspaceId: SEED_WORKSPACE.id,
+			projectId: "proj-core-platform",
+			title: "Quarterly Financial Audit & Invoicing",
+			description:
+				"Review financial obligations and reconcile payment milestones.",
+			status: "todo",
+			priority: "urgent",
+			boardPosition: 0,
+			assigneeId: "usr-admin",
+			reviewerId: "usr-admin",
+			dueDate: new Date(Date.now() + 5 * 86400000).toISOString(),
+			createdBy: "usr-admin",
+			createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+			updatedAt: new Date().toISOString(),
+		},
+	];
+	subtasks: Subtask[] = [
+		{
+			id: "sub-1",
+			taskId: "task-member-1",
+			title: "Verify route handlers return 403 for unauthorized requests",
+			isCompleted: true,
+			sortOrder: 0,
+			createdAt: new Date().toISOString(),
+			updatedAt: new Date().toISOString(),
+		},
+		{
+			id: "sub-2",
+			taskId: "task-member-1",
+			title: "Test Kanban drag and status updates for assigned tasks",
+			isCompleted: false,
+			sortOrder: 1,
+			createdAt: new Date().toISOString(),
+			updatedAt: new Date().toISOString(),
+		},
+	];
 	transfers: TaskTransfer[] = [];
 	comments: TaskComment[] = [];
 	activities: TaskActivity[] = [];
-	paymentObligations: PaymentObligation[] = [];
-	paymentRecords: PaymentRecord[] = [];
+	paymentObligations: PaymentObligation[] = [
+		{
+			id: "ob-seed-1",
+			workspaceId: SEED_WORKSPACE.id,
+			taskId: "task-admin-1",
+			payerName: "Acme Enterprises Ltd",
+			payeeName: "TeamFlow Studio",
+			agreedAmount: "250000.00",
+			currency: "NPR",
+			createdBy: "usr-admin",
+			dueDate: new Date(Date.now() + 10 * 86400000).toISOString(),
+			notes: "Quarterly milestone disbursement",
+			createdAt: new Date().toISOString(),
+			updatedAt: new Date().toISOString(),
+		},
+	];
+	paymentRecords: PaymentRecord[] = [
+		{
+			id: "rec-seed-1",
+			workspaceId: SEED_WORKSPACE.id,
+			obligationId: "ob-seed-1",
+			amount: "100000.00",
+			paymentMethod: "bank_transfer",
+			paymentDate: new Date().toISOString(),
+			transactionReference: "TXN-984210",
+			notes: "Initial 40% retainer received",
+			isReversed: false,
+			reversedAt: null,
+			reversalReason: null,
+			recordedBy: "usr-admin",
+			createdAt: new Date().toISOString(),
+		},
+	];
 	notifications: Notification[] = [];
 }
 
@@ -262,27 +384,30 @@ export const userRepository = {
 };
 
 // --- PROJECT REPOSITORY ---
+const populateProject = (p: Project): Project => {
+	const projectTasks = store.tasks.filter((t) => t.projectId === p.id);
+	const completed = projectTasks.filter((t) => t.status === "done").length;
+	const total = projectTasks.length;
+	const memberIds = p.memberIds || [];
+	const members = store.users.filter((u) => memberIds.includes(u.id));
+	return {
+		...p,
+		memberIds,
+		members,
+		manager: store.users.find((u) => u.id === p.managerId) || null,
+		taskStats: {
+			total,
+			completed,
+			progressPercentage: total > 0 ? Math.round((completed / total) * 100) : 0,
+		},
+	};
+};
+
 export const projectRepository = {
 	list: async (workspaceId: string): Promise<Project[]> => {
 		return store.projects
 			.filter((p) => p.workspaceId === workspaceId)
-			.map((p) => {
-				const projectTasks = store.tasks.filter((t) => t.projectId === p.id);
-				const completed = projectTasks.filter(
-					(t) => t.status === "done",
-				).length;
-				const total = projectTasks.length;
-				return {
-					...p,
-					manager: store.users.find((u) => u.id === p.managerId) || null,
-					taskStats: {
-						total,
-						completed,
-						progressPercentage:
-							total > 0 ? Math.round((completed / total) * 100) : 0,
-					},
-				};
-			});
+			.map(populateProject);
 	},
 	getById: async (
 		workspaceId: string,
@@ -292,31 +417,20 @@ export const projectRepository = {
 			(proj) => proj.workspaceId === workspaceId && proj.id === projectId,
 		);
 		if (!p) return null;
-		const projectTasks = store.tasks.filter((t) => t.projectId === p.id);
-		const completed = projectTasks.filter((t) => t.status === "done").length;
-		const total = projectTasks.length;
-		return {
-			...p,
-			manager: store.users.find((u) => u.id === p.managerId) || null,
-			taskStats: {
-				total,
-				completed,
-				progressPercentage:
-					total > 0 ? Math.round((completed / total) * 100) : 0,
-			},
-		};
+		return populateProject(p);
 	},
 	create: async (
 		data: Omit<Project, "id" | "createdAt" | "updatedAt">,
 	): Promise<Project> => {
 		const newProj: Project = {
 			...data,
+			memberIds: data.memberIds || [],
 			id: `proj-${Date.now()}`,
 			createdAt: new Date().toISOString(),
 			updatedAt: new Date().toISOString(),
 		};
 		store.projects.push(newProj);
-		return newProj;
+		return populateProject(newProj);
 	},
 	update: async (
 		workspaceId: string,
@@ -332,7 +446,15 @@ export const projectRepository = {
 			...data,
 			updatedAt: new Date().toISOString(),
 		};
-		return store.projects[index];
+		return populateProject(store.projects[index]);
+	},
+	delete: async (workspaceId: string, projectId: string): Promise<boolean> => {
+		const index = store.projects.findIndex(
+			(p) => p.workspaceId === workspaceId && p.id === projectId,
+		);
+		if (index === -1) return false;
+		store.projects.splice(index, 1);
+		return true;
 	},
 };
 
@@ -515,6 +637,17 @@ export const taskRepository = {
 		task.completedDate = status === "done" ? new Date().toISOString() : null;
 		task.updatedAt = new Date().toISOString();
 		return populateTask(task);
+	},
+	delete: async (workspaceId: string, taskId: string): Promise<boolean> => {
+		const index = store.tasks.findIndex(
+			(t) => t.workspaceId === workspaceId && t.id === taskId,
+		);
+		if (index === -1) return false;
+		store.tasks.splice(index, 1);
+		store.subtasks = store.subtasks.filter((s) => s.taskId !== taskId);
+		store.transfers = store.transfers.filter((tr) => tr.taskId !== taskId);
+		store.comments = store.comments.filter((c) => c.taskId !== taskId);
+		return true;
 	},
 	createSubtask: async (
 		taskId: string,

@@ -1,7 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { UserPlus, Users } from "lucide-react";
+import { AlertTriangle, UserPlus, Users } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
@@ -33,10 +34,12 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type { WorkspaceMember, WorkspaceRole } from "@/types";
 
 export default function MembersPage() {
 	const queryClient = useQueryClient();
+	const { isMember } = useCurrentUser();
 	const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
 	const [inviteEmail, setInviteEmail] = useState("");
 	const [inviteRole, setInviteRole] = useState<WorkspaceRole>("member");
@@ -88,6 +91,26 @@ export default function MembersPage() {
 			role: inviteRole,
 		});
 	};
+
+	if (isMember) {
+		return (
+			<AppShell>
+				<Card className="border-destructive/30 bg-destructive/5 p-12 text-center max-w-xl mx-auto my-12">
+					<AlertTriangle className="mx-auto h-10 w-10 text-destructive" />
+					<h3 className="mt-4 text-xl font-bold text-foreground">
+						Access Restricted
+					</h3>
+					<p className="text-sm text-muted-foreground mt-2">
+						Team member roster management and invitation controls are restricted
+						to Workspace Administrators.
+					</p>
+					<Button asChild className="mt-6">
+						<Link href="/dashboard">Return to Dashboard</Link>
+					</Button>
+				</Card>
+			</AppShell>
+		);
+	}
 
 	return (
 		<AppShell>

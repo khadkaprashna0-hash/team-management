@@ -12,7 +12,11 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+
 export default function SettingsIndexPage() {
+	const { isAdmin } = useCurrentUser();
+
 	return (
 		<AppShell>
 			<div className="space-y-6 max-w-4xl">
@@ -21,8 +25,7 @@ export default function SettingsIndexPage() {
 						Settings & Configuration
 					</h1>
 					<p className="text-sm text-muted-foreground mt-1">
-						Manage account preferences, active workspace details, and system
-						parameters.
+						Manage account preferences and system parameters.
 					</p>
 				</div>
 
@@ -48,26 +51,30 @@ export default function SettingsIndexPage() {
 						</CardContent>
 					</Card>
 
-					<Card className="hover:border-primary/40 transition-colors">
-						<CardHeader>
-							<div className="flex items-center gap-2.5">
-								<div className="rounded-lg bg-primary/10 p-2 text-primary">
-									<Globe className="h-5 w-5" />
+					{isAdmin && (
+						<Card className="hover:border-primary/40 transition-colors">
+							<CardHeader>
+								<div className="flex items-center gap-2.5">
+									<div className="rounded-lg bg-primary/10 p-2 text-primary">
+										<Globe className="h-5 w-5" />
+									</div>
+									<div>
+										<CardTitle className="text-base">
+											Workspace Details
+										</CardTitle>
+										<CardDescription className="text-xs">
+											Workspace name, slug, default currency, and members
+										</CardDescription>
+									</div>
 								</div>
-								<div>
-									<CardTitle className="text-base">Workspace Details</CardTitle>
-									<CardDescription className="text-xs">
-										Workspace name, slug, default currency, and members
-									</CardDescription>
-								</div>
-							</div>
-						</CardHeader>
-						<CardContent>
-							<Button asChild variant="outline" size="sm" className="w-full">
-								<Link href="/settings/workspace">Workspace Settings</Link>
-							</Button>
-						</CardContent>
-					</Card>
+							</CardHeader>
+							<CardContent>
+								<Button asChild variant="outline" size="sm" className="w-full">
+									<Link href="/settings/workspace">Workspace Settings</Link>
+								</Button>
+							</CardContent>
+						</Card>
+					)}
 				</div>
 			</div>
 		</AppShell>

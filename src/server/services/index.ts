@@ -1,10 +1,13 @@
 import {
+	canCreateTask,
+	canDeleteTask,
 	canInitiateTransfer,
 	canManageFinancials,
 	canManageMembers,
 	canManageProjects,
 	canRespondToTransfer,
-	canViewFinancials,
+	canUpdateTaskStatus,
+	isMemberAssignedToProject,
 } from "@/server/permissions";
 import {
 	dashboardRepository,
@@ -155,16 +158,33 @@ export const projectService = {
 		userId: string,
 		workspaceId: string,
 	): Promise<Project[]> => {
-		await getAuthenticatedContext(userId, workspaceId);
-		return projectRepository.list(workspaceId);
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		const allProjects = await projectRepository.list(workspaceId);
+		if (membership.role === "owner" || membership.role === "admin") {
+			return allProjects;
+		}
+		// Team Member: only projects they are assigned to
+		const allTasks = await taskRepository.list(workspaceId);
+		return allProjects.filter((p) =>
+			isMemberAssignedToProject(userId, p, allTasks),
+		);
 	},
 	getProject: async (
 		userId: string,
 		workspaceId: string,
 		projectId: string,
 	): Promise<Project | null> => {
-		await getAuthenticatedContext(userId, workspaceId);
-		return projectRepository.getById(workspaceId, projectId);
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		const project = await projectRepository.getById(workspaceId, projectId);
+		if (!project) return null;
+		if (membership.role === "owner" || membership.role === "admin") {
+			return project;
+		}
+		const allTasks = await taskRepository.list(workspaceId);
+		if (!isMemberAssignedToProject(userId, project, allTasks)) {
+			throw new Error("Forbidden: You are not assigned to this project.");
+		}
+		return project;
 	},
 	createProject: async (
 		userId: string,
@@ -174,13 +194,14 @@ export const projectService = {
 			description?: string | null;
 			status?: Project["status"];
 			managerId?: string | null;
+			memberIds?: string[];
 			startDate?: string | null;
 			dueDate?: string | null;
 		},
 	): Promise<Project> => {
 		const { membership } = await getAuthenticatedContext(userId, workspaceId);
 		if (!canManageProjects({ userId, workspaceId, role: membership.role })) {
-			throw new Error("Forbidden: Cannot create projects.");
+			throw new Error("Forbidden: Only administrators can create projects.");
 		}
 		return projectRepository.create({
 			workspaceId,
@@ -188,10 +209,34 @@ export const projectService = {
 			description: data.description || null,
 			status: data.status || "planning",
 			managerId: data.managerId || null,
+			memberIds: data.memberIds || [],
 			startDate: data.startDate || null,
 			dueDate: data.dueDate || null,
 			createdBy: userId,
 		});
+	},
+	updateProject: async (
+		userId: string,
+		workspaceId: string,
+		projectId: string,
+		data: Partial<Project>,
+	): Promise<Project | null> => {
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		if (!canManageProjects({ userId, workspaceId, role: membership.role })) {
+			throw new Error("Forbidden: Only administrators can update projects.");
+		}
+		return projectRepository.update(workspaceId, projectId, data);
+	},
+	deleteProject: async (
+		userId: string,
+		workspaceId: string,
+		projectId: string,
+	): Promise<boolean> => {
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		if (!canManageProjects({ userId, workspaceId, role: membership.role })) {
+			throw new Error("Forbidden: Only administrators can delete projects.");
+		}
+		return projectRepository.delete(workspaceId, projectId);
 	},
 };
 
@@ -208,8 +253,20 @@ export const taskService = {
 			search?: string;
 		},
 	): Promise<Task[]> => {
-		await getAuthenticatedContext(userId, workspaceId);
-		return taskRepository.list(workspaceId, filters);
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		const effectiveFilters = { ...filters };
+		if (membership.role === "member") {
+			// Team member can ONLY view tasks assigned to them
+			effectiveFilters.assigneeId = userId;
+		}
+		const tasks = await taskRepository.list(workspaceId, effectiveFilters);
+		// Strip payment obligations for non-admins
+		if (!canManageFinancials({ userId, workspaceId, role: membership.role })) {
+			for (const t of tasks) {
+				t.paymentObligation = null;
+			}
+		}
+		return tasks;
 	},
 	getTask: async (
 		userId: string,
@@ -220,10 +277,12 @@ export const taskService = {
 		const task = await taskRepository.getById(workspaceId, taskId);
 		if (!task) return null;
 
+		if (membership.role === "member" && task.assigneeId !== userId) {
+			throw new Error("Forbidden: You can only view tasks assigned to you.");
+		}
+
 		// Mask financial obligation if unauthorized
-		if (
-			!canViewFinancials({ userId, workspaceId, role: membership.role }, task)
-		) {
+		if (!canManageFinancials({ userId, workspaceId, role: membership.role })) {
 			task.paymentObligation = null;
 		}
 		return task;
@@ -243,7 +302,10 @@ export const taskService = {
 			dueDate?: string | null;
 		},
 	): Promise<Task> => {
-		await getAuthenticatedContext(userId, workspaceId);
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		if (!canCreateTask({ userId, workspaceId, role: membership.role })) {
+			throw new Error("Forbidden: Only administrators can create tasks.");
+		}
 		return taskRepository.create({
 			workspaceId,
 			projectId: data.projectId,
@@ -258,13 +320,48 @@ export const taskService = {
 			createdBy: userId,
 		});
 	},
+	deleteTask: async (
+		userId: string,
+		workspaceId: string,
+		taskId: string,
+	): Promise<boolean> => {
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		if (!canDeleteTask({ userId, workspaceId, role: membership.role })) {
+			throw new Error("Forbidden: Only administrators can delete tasks.");
+		}
+		return taskRepository.delete(workspaceId, taskId);
+	},
 	updateTask: async (
 		userId: string,
 		workspaceId: string,
 		taskId: string,
 		data: Partial<Task>,
 	): Promise<Task | null> => {
-		await getAuthenticatedContext(userId, workspaceId);
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		const existing = await taskRepository.getById(workspaceId, taskId);
+		if (!existing) return null;
+
+		if (membership.role === "member") {
+			if (existing.assigneeId !== userId) {
+				throw new Error(
+					"Forbidden: You can only update tasks assigned to you.",
+				);
+			}
+			// Cannot change restricted fields: assigneeId, projectId, createdBy
+			if (data.assigneeId && data.assigneeId !== existing.assigneeId) {
+				throw new Error("Forbidden: Team members cannot reassign tasks.");
+			}
+			if (data.projectId && data.projectId !== existing.projectId) {
+				throw new Error(
+					"Forbidden: Team members cannot change project association.",
+				);
+			}
+			if (data.createdBy && data.createdBy !== existing.createdBy) {
+				throw new Error(
+					"Forbidden: Team members cannot change task ownership.",
+				);
+			}
+		}
 		return taskRepository.update(workspaceId, taskId, data);
 	},
 	updateTaskStatus: async (
@@ -274,7 +371,21 @@ export const taskService = {
 		status: TaskStatus,
 		position = 0,
 	): Promise<Task | null> => {
-		await getAuthenticatedContext(userId, workspaceId);
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		const existing = await taskRepository.getById(workspaceId, taskId);
+		if (!existing) return null;
+
+		if (
+			!canUpdateTaskStatus(
+				{ userId, workspaceId, role: membership.role },
+				existing,
+			)
+		) {
+			throw new Error(
+				"Forbidden: You can only update the status of tasks assigned to you.",
+			);
+		}
+
 		return taskRepository.updateStatusAndPosition(
 			workspaceId,
 			taskId,

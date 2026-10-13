@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getErrorStatusCode } from "@/server/auth/errors";
 import { getSessionContext } from "@/server/auth/session";
 import { taskService } from "@/server/services";
 
@@ -23,7 +24,10 @@ export const PATCH = async (
 		return NextResponse.json(updated);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Internal error";
-		return NextResponse.json({ error: message }, { status: 400 });
+		return NextResponse.json(
+			{ error: message },
+			{ status: getErrorStatusCode(message) },
+		);
 	}
 };
 

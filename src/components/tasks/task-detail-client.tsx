@@ -42,10 +42,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { formatCurrency } from "@/lib/calculations";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type { Task, TaskComment, TaskStatus, WorkspaceMember } from "@/types";
 
 export function TaskDetailClient({ taskId }: { taskId: string }) {
 	const queryClient = useQueryClient();
+	const { isAdmin } = useCurrentUser();
 
 	const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
 	const [newCommentContent, setNewCommentContent] = useState("");
@@ -548,8 +550,8 @@ export function TaskDetailClient({ taskId }: { taskId: string }) {
 							</CardContent>
 						</Card>
 
-						{/* Payment Obligation (if authorized) */}
-						{task.paymentObligation && (
+						{/* Payment Obligation (strictly Admin only) */}
+						{isAdmin && task.paymentObligation && (
 							<Card className="border-primary/30 bg-primary/5">
 								<CardHeader className="pb-2">
 									<CardTitle className="text-sm font-semibold flex items-center gap-2">

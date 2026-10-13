@@ -35,14 +35,17 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type { Project, WorkspaceMember } from "@/types";
 
 export default function ProjectsPage() {
 	const queryClient = useQueryClient();
+	const { isAdmin, isMember } = useCurrentUser();
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 	const [managerId, setManagerId] = useState<string>("none");
+	const [selectedMemberIds, _setSelectedMemberIds] = useState<string[]>([]);
 	const [startDate, setStartDate] = useState("");
 	const [dueDate, setDueDate] = useState("");
 
@@ -105,6 +108,7 @@ export default function ProjectsPage() {
 			name: name.trim(),
 			description: description.trim() || null,
 			managerId: managerId !== "none" ? managerId : null,
+			memberIds: selectedMemberIds,
 			startDate: startDate ? new Date(startDate).toISOString() : null,
 			dueDate: dueDate ? new Date(dueDate).toISOString() : null,
 		});
@@ -117,134 +121,137 @@ export default function ProjectsPage() {
 				<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
 					<div>
 						<h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-							Projects
+							{isMember ? "My Assigned Projects" : "Projects"}
 						</h1>
 						<p className="text-sm text-muted-foreground mt-1">
-							Organize tasks into structured projects with deadlines and
-							progress metrics.
+							{isMember
+								? "Initiatives and collaborative projects assigned to you."
+								: "Organize tasks into structured projects with deadlines and progress metrics."}
 						</p>
 					</div>
 
-					{/* Create Project Modal */}
-					<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-						<DialogTrigger asChild>
-							<Button>
-								<Plus className="mr-2 h-4 w-4" />
-								New Project
-							</Button>
-						</DialogTrigger>
-						<DialogContent>
-							<form onSubmit={handleCreate}>
-								<DialogHeader>
-									<DialogTitle>Create Project</DialogTitle>
-									<DialogDescription>
-										Set up a new initiative for your workspace.
-									</DialogDescription>
-								</DialogHeader>
+					{/* Create Project Modal - Admin Only */}
+					{isAdmin && (
+						<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+							<DialogTrigger asChild>
+								<Button>
+									<Plus className="mr-2 h-4 w-4" />
+									New Project
+								</Button>
+							</DialogTrigger>
+							<DialogContent>
+								<form onSubmit={handleCreate}>
+									<DialogHeader>
+										<DialogTitle>Create Project</DialogTitle>
+										<DialogDescription>
+											Set up a new initiative for your workspace.
+										</DialogDescription>
+									</DialogHeader>
 
-								<div className="space-y-4 py-4">
-									<div className="space-y-1.5">
-										<label
-											htmlFor="proj-name"
-											className="text-xs font-semibold text-foreground"
-										>
-											Project Name *
-										</label>
-										<Input
-											id="proj-name"
-											placeholder="e.g. Mobile Banking App"
-											value={name}
-											onChange={(e) => setName(e.target.value)}
-											required
-										/>
-									</div>
-
-									<div className="space-y-1.5">
-										<label
-											htmlFor="proj-manager"
-											className="text-xs font-semibold text-foreground"
-										>
-											Project Manager
-										</label>
-										<Select value={managerId} onValueChange={setManagerId}>
-											<SelectTrigger id="proj-manager">
-												<SelectValue placeholder="Select Manager" />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="none">Unassigned</SelectItem>
-												{members?.map((m) => (
-													<SelectItem key={m.userId} value={m.userId}>
-														{m.user?.fullName} ({m.role})
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-									</div>
-
-									<div className="grid grid-cols-2 gap-3">
+									<div className="space-y-4 py-4">
 										<div className="space-y-1.5">
 											<label
-												htmlFor="proj-start"
+												htmlFor="proj-name"
 												className="text-xs font-semibold text-foreground"
 											>
-												Start Date
+												Project Name *
 											</label>
 											<Input
-												id="proj-start"
-												type="date"
-												value={startDate}
-												onChange={(e) => setStartDate(e.target.value)}
+												id="proj-name"
+												placeholder="e.g. Mobile Banking App"
+												value={name}
+												onChange={(e) => setName(e.target.value)}
+												required
 											/>
 										</div>
 
 										<div className="space-y-1.5">
 											<label
-												htmlFor="proj-due"
+												htmlFor="proj-manager"
 												className="text-xs font-semibold text-foreground"
 											>
-												Due Date
+												Project Manager
 											</label>
-											<Input
-												id="proj-due"
-												type="date"
-												value={dueDate}
-												onChange={(e) => setDueDate(e.target.value)}
+											<Select value={managerId} onValueChange={setManagerId}>
+												<SelectTrigger id="proj-manager">
+													<SelectValue placeholder="Select Manager" />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value="none">Unassigned</SelectItem>
+													{members?.map((m) => (
+														<SelectItem key={m.userId} value={m.userId}>
+															{m.user?.fullName} ({m.role})
+														</SelectItem>
+													))}
+												</SelectContent>
+											</Select>
+										</div>
+
+										<div className="grid grid-cols-2 gap-3">
+											<div className="space-y-1.5">
+												<label
+													htmlFor="proj-start"
+													className="text-xs font-semibold text-foreground"
+												>
+													Start Date
+												</label>
+												<Input
+													id="proj-start"
+													type="date"
+													value={startDate}
+													onChange={(e) => setStartDate(e.target.value)}
+												/>
+											</div>
+
+											<div className="space-y-1.5">
+												<label
+													htmlFor="proj-due"
+													className="text-xs font-semibold text-foreground"
+												>
+													Due Date
+												</label>
+												<Input
+													id="proj-due"
+													type="date"
+													value={dueDate}
+													onChange={(e) => setDueDate(e.target.value)}
+												/>
+											</div>
+										</div>
+
+										<div className="space-y-1.5">
+											<label
+												htmlFor="proj-desc"
+												className="text-xs font-semibold text-foreground"
+											>
+												Description
+											</label>
+											<Textarea
+												id="proj-desc"
+												placeholder="Scope, objectives, and deliverables..."
+												value={description}
+												onChange={(e) => setDescription(e.target.value)}
+												rows={3}
 											/>
 										</div>
 									</div>
 
-									<div className="space-y-1.5">
-										<label
-											htmlFor="proj-desc"
-											className="text-xs font-semibold text-foreground"
+									<DialogFooter>
+										<Button
+											type="button"
+											variant="outline"
+											onClick={() => setDialogOpen(false)}
 										>
-											Description
-										</label>
-										<Textarea
-											id="proj-desc"
-											placeholder="Scope, objectives, and deliverables..."
-											value={description}
-											onChange={(e) => setDescription(e.target.value)}
-											rows={3}
-										/>
-									</div>
-								</div>
-
-								<DialogFooter>
-									<Button
-										type="button"
-										variant="outline"
-										onClick={() => setDialogOpen(false)}
-									>
-										Cancel
-									</Button>
-									<Button type="submit" disabled={createMutation.isPending}>
-										{createMutation.isPending ? "Creating..." : "Create"}
-									</Button>
-								</DialogFooter>
-							</form>
-						</DialogContent>
-					</Dialog>
+											Cancel
+										</Button>
+										<Button type="submit" disabled={createMutation.isPending}>
+											{createMutation.isPending ? "Creating..." : "Create"}
+										</Button>
+									</DialogFooter>
+								</form>
+							</DialogContent>
+						</Dialog>
+					)}
 				</div>
 
 				{/* Projects Grid */}

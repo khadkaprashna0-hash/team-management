@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getErrorStatusCode } from "@/server/auth/errors";
 import { getSessionContext } from "@/server/auth/session";
 import { taskService } from "@/server/services";
 import type { TaskStatus } from "@/types";
@@ -24,7 +25,10 @@ export const GET = async (request: Request) => {
 		return NextResponse.json(tasks);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Internal error";
-		return NextResponse.json({ error: message }, { status: 400 });
+		return NextResponse.json(
+			{ error: message },
+			{ status: getErrorStatusCode(message) },
+		);
 	}
 };
 
@@ -39,6 +43,9 @@ export const POST = async (request: Request) => {
 		return NextResponse.json(task, { status: 201 });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Internal error";
-		return NextResponse.json({ error: message }, { status: 400 });
+		return NextResponse.json(
+			{ error: message },
+			{ status: getErrorStatusCode(message) },
+		);
 	}
 };

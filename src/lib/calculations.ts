@@ -8,9 +8,12 @@ const TEN = BigInt(10);
  * Converts a decimal string (e.g. "15000.50" or "100") to integer minor units (cents)
  * to avoid floating-point inaccuracies.
  */
-export const toCents = (amountStr: string | number): bigint => {
+export const toCents = (amountStr?: string | number | null): bigint => {
+	if (amountStr === undefined || amountStr === null) return ZERO;
 	const str =
-		typeof amountStr === "number" ? amountStr.toFixed(2) : amountStr.trim();
+		typeof amountStr === "number"
+			? amountStr.toFixed(2)
+			: String(amountStr).trim();
 	if (!str) return ZERO;
 
 	const parts = str.split(".");

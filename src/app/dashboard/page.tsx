@@ -23,6 +23,7 @@ import {
 	YAxis,
 } from "recharts";
 import { toast } from "sonner";
+import { TeamMemberDashboard } from "@/components/dashboard/team-member-dashboard";
 import { AppShell } from "@/components/layout/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,10 +36,13 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/calculations";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type { DashboardMetrics, Project, Task, TaskTransfer } from "@/types";
 
 export default function DashboardPage() {
 	const queryClient = useQueryClient();
+	const currentUser = useCurrentUser();
+	const { isMember } = currentUser;
 
 	// Fetch dashboard metrics
 	const { data: metrics, isLoading: metricsLoading } =
@@ -158,6 +162,14 @@ export default function DashboardPage() {
 			color: "#10b981",
 		},
 	];
+
+	if (isMember) {
+		return (
+			<AppShell>
+				<TeamMemberDashboard currentUser={currentUser} />
+			</AppShell>
+		);
+	}
 
 	return (
 		<AppShell>

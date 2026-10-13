@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+	canAssignTask,
+	canCreateTask,
+	canDeleteTask,
 	canInitiateTransfer,
 	canManageFinancials,
 	canManageMembers,
 	canManageProjects,
 	canManageWorkspace,
 	canRespondToTransfer,
+	canUpdateTaskStatus,
 	canViewFinancials,
+	canViewProject,
+	canViewTask,
+	isMemberAssignedToProject,
 } from "@/server/permissions";
 import type { Task, TaskTransfer } from "@/types";
 
@@ -48,13 +55,11 @@ describe("permissions system", () => {
 		expect(canManageProjects(memberContext)).toBe(false);
 	});
 
-	it("enforces financial management to owners and admins", () => {
+	it("enforces financial management and visibility to owners and admins only", () => {
 		expect(canManageFinancials(ownerContext)).toBe(true);
 		expect(canManageFinancials(adminContext)).toBe(true);
 		expect(canManageFinancials(memberContext)).toBe(false);
-	});
 
-	it("allows members to view financials only for their own assigned task", () => {
 		const ownTask = {
 			workspaceId: "ws-1",
 			assigneeId: "u-member",
@@ -64,9 +69,67 @@ describe("permissions system", () => {
 			assigneeId: "u-other",
 		} as Task;
 
-		expect(canViewFinancials(memberContext, ownTask)).toBe(true);
+		// Members cannot view financials even for own task
+		expect(canViewFinancials(memberContext, ownTask)).toBe(false);
 		expect(canViewFinancials(memberContext, otherTask)).toBe(false);
 		expect(canViewFinancials(adminContext, otherTask)).toBe(true);
+		expect(canViewFinancials(ownerContext, otherTask)).toBe(true);
+	});
+
+	it("restricts task creation, deletion, and assignment to admins", () => {
+		expect(canCreateTask(ownerContext)).toBe(true);
+		expect(canCreateTask(adminContext)).toBe(true);
+		expect(canCreateTask(memberContext)).toBe(false);
+
+		expect(canDeleteTask(ownerContext)).toBe(true);
+		expect(canDeleteTask(adminContext)).toBe(true);
+		expect(canDeleteTask(memberContext)).toBe(false);
+
+		expect(canAssignTask(ownerContext)).toBe(true);
+		expect(canAssignTask(adminContext)).toBe(true);
+		expect(canAssignTask(memberContext)).toBe(false);
+	});
+
+	it("allows members to update status and view only assigned tasks", () => {
+		const ownTask = {
+			workspaceId: "ws-1",
+			assigneeId: "u-member",
+		} as Task;
+		const otherTask = {
+			workspaceId: "ws-1",
+			assigneeId: "u-other",
+		} as Task;
+
+		expect(canUpdateTaskStatus(memberContext, ownTask)).toBe(true);
+		expect(canUpdateTaskStatus(memberContext, otherTask)).toBe(false);
+		expect(canUpdateTaskStatus(adminContext, otherTask)).toBe(true);
+
+		expect(canViewTask(memberContext, ownTask)).toBe(true);
+		expect(canViewTask(memberContext, otherTask)).toBe(false);
+		expect(canViewTask(adminContext, otherTask)).toBe(true);
+	});
+
+	it("verifies project membership and access control", () => {
+		const assignedProject = {
+			id: "proj-1",
+			workspaceId: "ws-1",
+			managerId: "u-admin",
+			memberIds: ["u-member"],
+		};
+		const unassignedProject = {
+			id: "proj-2",
+			workspaceId: "ws-1",
+			managerId: "u-admin",
+			memberIds: [],
+		};
+
+		expect(isMemberAssignedToProject("u-member", assignedProject)).toBe(true);
+		expect(isMemberAssignedToProject("u-member", unassignedProject)).toBe(
+			false,
+		);
+		expect(canViewProject(memberContext, assignedProject)).toBe(true);
+		expect(canViewProject(memberContext, unassignedProject)).toBe(false);
+		expect(canViewProject(adminContext, unassignedProject)).toBe(true);
 	});
 
 	it("checks task transfer eligibility properly", () => {

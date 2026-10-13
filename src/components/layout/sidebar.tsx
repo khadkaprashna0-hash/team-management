@@ -8,11 +8,13 @@ import {
 	FolderKanban,
 	LayoutDashboard,
 	Settings,
+	User,
 	Users,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
@@ -24,13 +26,14 @@ interface SidebarProps {
 
 export const Sidebar = ({
 	className,
-	pendingTransfersCount = 1,
-	unreadNotificationsCount = 1,
+	pendingTransfersCount = 0,
+	unreadNotificationsCount = 0,
 	onClose,
 }: SidebarProps) => {
 	const pathname = usePathname();
+	const { role, isMember, isAdmin } = useCurrentUser();
 
-	const navigation = [
+	const adminNavigation = [
 		{ name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
 		{ name: "Tasks", href: "/tasks", icon: CheckSquare },
 		{ name: "Kanban Board", href: "/tasks/board", icon: FolderKanban },
@@ -52,6 +55,21 @@ export const Sidebar = ({
 		{ name: "Settings", href: "/settings", icon: Settings },
 	];
 
+	const memberNavigation = [
+		{ name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+		{ name: "My Tasks", href: "/tasks", icon: CheckSquare },
+		{ name: "My Projects", href: "/projects", icon: Briefcase },
+		{
+			name: "Notifications",
+			href: "/notifications",
+			icon: CheckSquare,
+			badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : null,
+		},
+		{ name: "My Account", href: "/settings/account", icon: User },
+	];
+
+	const navigation = isMember ? memberNavigation : adminNavigation;
+
 	return (
 		<aside
 			className={cn(
@@ -68,7 +86,9 @@ export const Sidebar = ({
 					<h2 className="text-base font-semibold tracking-tight text-foreground">
 						TeamFlow
 					</h2>
-					<p className="text-xs text-muted-foreground">Task & Payment OS</p>
+					<p className="text-xs text-muted-foreground">
+						{isAdmin ? "Workspace Admin" : "Team Member"}
+					</p>
 				</div>
 			</div>
 
@@ -120,22 +140,42 @@ export const Sidebar = ({
 			</nav>
 
 			{/* Workspace footer pill */}
-			<div className="border-t border-border p-4">
+			<div className="border-t border-border p-4 space-y-2">
 				<div className="rounded-lg border border-border bg-background/50 p-3">
 					<div className="flex items-center justify-between">
 						<div>
 							<p className="text-xs font-semibold text-foreground">
 								TeamFlow Studio
 							</p>
-							<p className="text-[11px] text-muted-foreground">
-								Currency: NPR (Rs.)
+							<p className="text-[11px] text-muted-foreground capitalize">
+								Role: {role}
 							</p>
 						</div>
-						<Badge variant="outline" className="text-[10px]">
-							Active
+						<Badge
+							variant={isAdmin ? "default" : "secondary"}
+							className="text-[10px] capitalize"
+						>
+							{role}
 						</Badge>
 					</div>
 				</div>
+
+				<button
+					type="button"
+					onClick={async () => {
+						const nextUser = isMember ? "usr-admin" : "usr-member";
+						await fetch("/api/auth/switch", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({ userId: nextUser }),
+						});
+						window.location.reload();
+					}}
+					className="w-full flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer border border-border/50"
+				>
+					<ArrowLeftRight className="h-3.5 w-3.5 text-primary" />
+					<span>Switch to {isMember ? "Admin" : "Member"}</span>
+				</button>
 			</div>
 		</aside>
 	);

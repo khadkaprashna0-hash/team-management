@@ -36,6 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type { Task, TaskStatus } from "@/types";
 
 const COLUMNS: { id: TaskStatus; label: string; color: string }[] = [
@@ -274,6 +275,7 @@ const KanbanColumn = ({
 
 export default function KanbanBoardPage() {
 	const queryClient = useQueryClient();
+	const { isMember } = useCurrentUser();
 	const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 	const [searchQuery, setSearchQuery] = useState("");
 
@@ -410,11 +412,12 @@ export default function KanbanBoardPage() {
 				<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
 					<div>
 						<h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-							Kanban Board
+							{isMember ? "My Personal Kanban Board" : "Kanban Board"}
 						</h1>
 						<p className="text-sm text-muted-foreground mt-1">
-							Drag and drop tasks across workflow columns or use the quick
-							status switcher.
+							{isMember
+								? "Drag and drop your assigned tasks across workflow columns or use the quick status switcher."
+								: "Drag and drop tasks across workflow columns or use the quick status switcher."}
 						</p>
 					</div>
 

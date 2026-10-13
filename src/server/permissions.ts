@@ -24,21 +24,74 @@ export const canManageFinancials = (context: UserContext): boolean => {
 
 export const canViewFinancials = (
 	context: UserContext,
-	task?: Task | null,
+	_task?: Task | null,
 ): boolean => {
-	if (context.role === "owner" || context.role === "admin") {
-		return true;
-	}
-	// A member can see financial obligations specifically attached to a task assigned to them
-	if (task && task.assigneeId === context.userId) {
+	// Payment and financial tracking strictly restricted to Workspace Administrators and Owners
+	return context.role === "owner" || context.role === "admin";
+};
+
+export const canCreateTask = (context: UserContext): boolean => {
+	// Only admins and owners can create tasks
+	return context.role === "owner" || context.role === "admin";
+};
+
+export const canDeleteTask = (context: UserContext): boolean => {
+	// Only admins and owners can delete tasks
+	return context.role === "owner" || context.role === "admin";
+};
+
+export const canAssignTask = (context: UserContext): boolean => {
+	// Only admins and owners can assign or reassign tasks
+	return context.role === "owner" || context.role === "admin";
+};
+
+export const canUpdateTaskStatus = (
+	context: UserContext,
+	task: Pick<Task, "workspaceId" | "assigneeId">,
+): boolean => {
+	if (context.workspaceId !== task.workspaceId) return false;
+	if (context.role === "owner" || context.role === "admin") return true;
+	return context.userId === task.assigneeId;
+};
+
+export const isMemberAssignedToProject = (
+	userId: string,
+	project: { managerId?: string | null; memberIds?: string[]; id?: string },
+	tasks: Pick<Task, "projectId" | "assigneeId">[] = [],
+): boolean => {
+	if (project.managerId === userId) return true;
+	if (project.memberIds?.includes(userId)) return true;
+	if (
+		project.id &&
+		tasks.some((t) => t.projectId === project.id && t.assigneeId === userId)
+	) {
 		return true;
 	}
 	return false;
 };
 
-export const canCreateTask = (context: UserContext): boolean => {
-	// All active workspace members can create tasks
-	return !!context.workspaceId;
+export const canViewProject = (
+	context: UserContext,
+	project: {
+		workspaceId: string;
+		managerId?: string | null;
+		memberIds?: string[];
+		id?: string;
+	},
+	tasks: Pick<Task, "projectId" | "assigneeId">[] = [],
+): boolean => {
+	if (context.workspaceId !== project.workspaceId) return false;
+	if (context.role === "owner" || context.role === "admin") return true;
+	return isMemberAssignedToProject(context.userId, project, tasks);
+};
+
+export const canViewTask = (
+	context: UserContext,
+	task: Pick<Task, "workspaceId" | "assigneeId">,
+): boolean => {
+	if (context.workspaceId !== task.workspaceId) return false;
+	if (context.role === "owner" || context.role === "admin") return true;
+	return context.userId === task.assigneeId;
 };
 
 export const canEditTask = (
@@ -47,9 +100,8 @@ export const canEditTask = (
 ): boolean => {
 	if (context.workspaceId !== task.workspaceId) return false;
 	if (context.role === "owner" || context.role === "admin") return true;
-	return (
-		context.userId === task.createdBy || context.userId === task.assigneeId
-	);
+	// Members can only edit status or details if they are the assignee
+	return context.userId === task.assigneeId;
 };
 
 export const canInitiateTransfer = (

@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type {
 	Project,
 	Task,
@@ -47,6 +48,7 @@ import type {
 
 export default function TasksPage() {
 	const queryClient = useQueryClient();
+	const { isAdmin, isMember } = useCurrentUser();
 
 	// Filters
 	const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -213,11 +215,12 @@ export default function TasksPage() {
 				<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
 					<div>
 						<h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-							Task Management
+							{isMember ? "My Assigned Tasks" : "Task Management"}
 						</h1>
 						<p className="text-sm text-muted-foreground mt-1">
-							Plan, assign, transfer, and track deliverables with subtasks and
-							audit histories.
+							{isMember
+								? "Track, review, and advance tasks assigned to you."
+								: "Plan, assign, transfer, and track deliverables with subtasks and audit histories."}
 						</p>
 					</div>
 
@@ -229,199 +232,203 @@ export default function TasksPage() {
 							</Link>
 						</Button>
 
-						{/* Create Task Dialog */}
-						<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-							<DialogTrigger asChild>
-								<Button>
-									<Plus className="mr-2 h-4 w-4" />
-									Create Task
-								</Button>
-							</DialogTrigger>
-							<DialogContent className="max-w-md">
-								<form onSubmit={handleCreateTask}>
-									<DialogHeader>
-										<DialogTitle>Create New Task</DialogTitle>
-										<DialogDescription>
-											Add a new task to your workspace workflow.
-										</DialogDescription>
-									</DialogHeader>
+						{/* Create Task Dialog - Admin Only */}
+						{isAdmin && (
+							<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+								<DialogTrigger asChild>
+									<Button>
+										<Plus className="mr-2 h-4 w-4" />
+										Create Task
+									</Button>
+								</DialogTrigger>
+								<DialogContent className="max-w-md">
+									<form onSubmit={handleCreateTask}>
+										<DialogHeader>
+											<DialogTitle>Create New Task</DialogTitle>
+											<DialogDescription>
+												Add a new task to your workspace workflow.
+											</DialogDescription>
+										</DialogHeader>
 
-									<div className="space-y-4 py-4">
-										<div className="space-y-1.5">
-											<label
-												htmlFor="task-title"
-												className="text-xs font-semibold text-foreground"
-											>
-												Task Title *
-											</label>
-											<Input
-												id="task-title"
-												placeholder="e.g. Design Payment Reconciliation Modal"
-												value={newTitle}
-												onChange={(e) => setNewTitle(e.target.value)}
-												required
-											/>
-										</div>
-
-										<div className="grid grid-cols-2 gap-3">
+										<div className="space-y-4 py-4">
 											<div className="space-y-1.5">
 												<label
-													htmlFor="task-priority"
+													htmlFor="task-title"
 													className="text-xs font-semibold text-foreground"
 												>
-													Priority
+													Task Title *
 												</label>
-												<Select
-													value={newPriority}
-													onValueChange={(val) =>
-														setNewPriority(val as TaskPriority)
-													}
-												>
-													<SelectTrigger id="task-priority">
-														<SelectValue placeholder="Priority" />
-													</SelectTrigger>
-													<SelectContent>
-														<SelectItem value="low">Low</SelectItem>
-														<SelectItem value="medium">Medium</SelectItem>
-														<SelectItem value="high">High</SelectItem>
-														<SelectItem value="urgent">Urgent</SelectItem>
-													</SelectContent>
-												</Select>
+												<Input
+													id="task-title"
+													placeholder="e.g. Design Payment Reconciliation Modal"
+													value={newTitle}
+													onChange={(e) => setNewTitle(e.target.value)}
+													required
+												/>
 											</div>
 
-											<div className="space-y-1.5">
-												<label
-													htmlFor="task-status"
-													className="text-xs font-semibold text-foreground"
-												>
-													Initial Status
-												</label>
-												<Select
-													value={newStatus}
-													onValueChange={(val) =>
-														setNewStatus(val as TaskStatus)
-													}
-												>
-													<SelectTrigger id="task-status">
-														<SelectValue placeholder="Status" />
-													</SelectTrigger>
-													<SelectContent>
-														<SelectItem value="backlog">Backlog</SelectItem>
-														<SelectItem value="todo">Todo</SelectItem>
-														<SelectItem value="in_progress">
-															In Progress
-														</SelectItem>
-														<SelectItem value="in_review">In Review</SelectItem>
-														<SelectItem value="done">Done</SelectItem>
-													</SelectContent>
-												</Select>
-											</div>
-										</div>
+											<div className="grid grid-cols-2 gap-3">
+												<div className="space-y-1.5">
+													<label
+														htmlFor="task-priority"
+														className="text-xs font-semibold text-foreground"
+													>
+														Priority
+													</label>
+													<Select
+														value={newPriority}
+														onValueChange={(val) =>
+															setNewPriority(val as TaskPriority)
+														}
+													>
+														<SelectTrigger id="task-priority">
+															<SelectValue placeholder="Priority" />
+														</SelectTrigger>
+														<SelectContent>
+															<SelectItem value="low">Low</SelectItem>
+															<SelectItem value="medium">Medium</SelectItem>
+															<SelectItem value="high">High</SelectItem>
+															<SelectItem value="urgent">Urgent</SelectItem>
+														</SelectContent>
+													</Select>
+												</div>
 
-										<div className="grid grid-cols-2 gap-3">
-											<div className="space-y-1.5">
-												<label
-													htmlFor="task-project"
-													className="text-xs font-semibold text-foreground"
-												>
-													Project
-												</label>
-												<Select
-													value={newProjectId}
-													onValueChange={setNewProjectId}
-												>
-													<SelectTrigger id="task-project">
-														<SelectValue placeholder="Select Project" />
-													</SelectTrigger>
-													<SelectContent>
-														<SelectItem value="none">Standalone</SelectItem>
-														{projects?.map((p) => (
-															<SelectItem key={p.id} value={p.id}>
-																{p.name}
+												<div className="space-y-1.5">
+													<label
+														htmlFor="task-status"
+														className="text-xs font-semibold text-foreground"
+													>
+														Initial Status
+													</label>
+													<Select
+														value={newStatus}
+														onValueChange={(val) =>
+															setNewStatus(val as TaskStatus)
+														}
+													>
+														<SelectTrigger id="task-status">
+															<SelectValue placeholder="Status" />
+														</SelectTrigger>
+														<SelectContent>
+															<SelectItem value="backlog">Backlog</SelectItem>
+															<SelectItem value="todo">Todo</SelectItem>
+															<SelectItem value="in_progress">
+																In Progress
 															</SelectItem>
-														))}
-													</SelectContent>
-												</Select>
+															<SelectItem value="in_review">
+																In Review
+															</SelectItem>
+															<SelectItem value="done">Done</SelectItem>
+														</SelectContent>
+													</Select>
+												</div>
+											</div>
+
+											<div className="grid grid-cols-2 gap-3">
+												<div className="space-y-1.5">
+													<label
+														htmlFor="task-project"
+														className="text-xs font-semibold text-foreground"
+													>
+														Project
+													</label>
+													<Select
+														value={newProjectId}
+														onValueChange={setNewProjectId}
+													>
+														<SelectTrigger id="task-project">
+															<SelectValue placeholder="Select Project" />
+														</SelectTrigger>
+														<SelectContent>
+															<SelectItem value="none">Standalone</SelectItem>
+															{projects?.map((p) => (
+																<SelectItem key={p.id} value={p.id}>
+																	{p.name}
+																</SelectItem>
+															))}
+														</SelectContent>
+													</Select>
+												</div>
+
+												<div className="space-y-1.5">
+													<label
+														htmlFor="task-assignee"
+														className="text-xs font-semibold text-foreground"
+													>
+														Assignee
+													</label>
+													<Select
+														value={newAssigneeId}
+														onValueChange={setNewAssigneeId}
+													>
+														<SelectTrigger id="task-assignee">
+															<SelectValue placeholder="Assign To" />
+														</SelectTrigger>
+														<SelectContent>
+															<SelectItem value="none">Unassigned</SelectItem>
+															{members?.map((m) => (
+																<SelectItem key={m.userId} value={m.userId}>
+																	{m.user?.fullName || m.userId}
+																</SelectItem>
+															))}
+														</SelectContent>
+													</Select>
+												</div>
 											</div>
 
 											<div className="space-y-1.5">
 												<label
-													htmlFor="task-assignee"
+													htmlFor="task-due-date"
 													className="text-xs font-semibold text-foreground"
 												>
-													Assignee
+													Due Date
 												</label>
-												<Select
-													value={newAssigneeId}
-													onValueChange={setNewAssigneeId}
+												<Input
+													id="task-due-date"
+													type="date"
+													value={newDueDate}
+													onChange={(e) => setNewDueDate(e.target.value)}
+												/>
+											</div>
+
+											<div className="space-y-1.5">
+												<label
+													htmlFor="task-desc"
+													className="text-xs font-semibold text-foreground"
 												>
-													<SelectTrigger id="task-assignee">
-														<SelectValue placeholder="Assign To" />
-													</SelectTrigger>
-													<SelectContent>
-														<SelectItem value="none">Unassigned</SelectItem>
-														{members?.map((m) => (
-															<SelectItem key={m.userId} value={m.userId}>
-																{m.user?.fullName || m.userId}
-															</SelectItem>
-														))}
-													</SelectContent>
-												</Select>
+													Description
+												</label>
+												<Textarea
+													id="task-desc"
+													placeholder="Context, specifications, and acceptance criteria..."
+													value={newDescription}
+													onChange={(e) => setNewDescription(e.target.value)}
+													rows={3}
+												/>
 											</div>
 										</div>
 
-										<div className="space-y-1.5">
-											<label
-												htmlFor="task-due-date"
-												className="text-xs font-semibold text-foreground"
+										<DialogFooter>
+											<Button
+												type="button"
+												variant="outline"
+												onClick={() => setDialogOpen(false)}
 											>
-												Due Date
-											</label>
-											<Input
-												id="task-due-date"
-												type="date"
-												value={newDueDate}
-												onChange={(e) => setNewDueDate(e.target.value)}
-											/>
-										</div>
-
-										<div className="space-y-1.5">
-											<label
-												htmlFor="task-desc"
-												className="text-xs font-semibold text-foreground"
+												Cancel
+											</Button>
+											<Button
+												type="submit"
+												disabled={createTaskMutation.isPending}
 											>
-												Description
-											</label>
-											<Textarea
-												id="task-desc"
-												placeholder="Context, specifications, and acceptance criteria..."
-												value={newDescription}
-												onChange={(e) => setNewDescription(e.target.value)}
-												rows={3}
-											/>
-										</div>
-									</div>
-
-									<DialogFooter>
-										<Button
-											type="button"
-											variant="outline"
-											onClick={() => setDialogOpen(false)}
-										>
-											Cancel
-										</Button>
-										<Button
-											type="submit"
-											disabled={createTaskMutation.isPending}
-										>
-											{createTaskMutation.isPending
-												? "Creating..."
-												: "Create Task"}
-										</Button>
-									</DialogFooter>
-								</form>
-							</DialogContent>
-						</Dialog>
+												{createTaskMutation.isPending
+													? "Creating..."
+													: "Create Task"}
+											</Button>
+										</DialogFooter>
+									</form>
+								</DialogContent>
+							</Dialog>
+						)}
 					</div>
 				</div>
 

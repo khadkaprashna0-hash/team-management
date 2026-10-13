@@ -116,4 +116,57 @@ test.describe("TeamFlow Core User Journeys", () => {
 		await expect(page.getByText("Admin").first()).toBeVisible();
 		await expect(page.getByText("Member").first()).toBeVisible();
 	});
+
+	test("6. Team Member restricted experience and RBAC guards", async ({
+		context,
+		page,
+	}) => {
+		// Set cookie to simulate Team Member logged in
+		await context.addCookies([
+			{
+				name: "teamflow_active_user",
+				value: "usr-member",
+				domain: "localhost",
+				path: "/",
+			},
+		]);
+
+		await page.goto("/dashboard");
+
+		// Team Member Dashboard should be shown
+		await expect(
+			page.getByRole("heading", { name: "Team Member Workspace" }),
+		).toBeVisible();
+		await expect(page.getByText("My Assigned Workload")).toBeVisible();
+
+		// Financial KPI cards should NOT be visible to member
+		await expect(page.getByText("Total Agreed")).not.toBeVisible();
+		await expect(page.getByText("Outstanding Balance")).not.toBeVisible();
+
+		// Sidebar should NOT show restricted links
+		await expect(
+			page.locator("aside").getByRole("link", { name: /Payments/i }),
+		).not.toBeVisible();
+		await expect(
+			page.locator("aside").getByRole("link", { name: /Team Members/i }),
+		).not.toBeVisible();
+
+		// Visiting /payments directly shows Access Restricted card
+		await page.goto("/payments");
+		await expect(page.getByText("Access Restricted")).toBeVisible();
+		await expect(
+			page.getByText(
+				/You need administrator privileges to view financial ledgers/i,
+			),
+		).toBeVisible();
+
+		// Visiting /tasks shows restricted member view (no Create Task button)
+		await page.goto("/tasks");
+		await expect(
+			page.getByRole("heading", { name: "My Assigned Tasks" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Create Task", exact: true }),
+		).not.toBeVisible();
+	});
 });
