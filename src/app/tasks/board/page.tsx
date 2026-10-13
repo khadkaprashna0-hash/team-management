@@ -8,6 +8,7 @@ import {
 	type DragStartEvent,
 	KeyboardSensor,
 	PointerSensor,
+	useDroppable,
 	useSensor,
 	useSensors,
 } from "@dnd-kit/core";
@@ -178,19 +179,94 @@ const SortableTaskCard = ({ task, onStatusChange }: SortableTaskCardProps) => {
 
 			{/* Accessible Non-Drag Status Switcher */}
 			<div className="pt-1 flex items-center justify-between border-t border-dashed border-border/50 text-[10px]">
-				<span className="text-muted-foreground">Move to:</span>
-				<div className="flex gap-1">
+				<span className="text-muted-foreground text-[10px]">Move to:</span>
+				<div className="flex flex-wrap gap-1 justify-end">
 					{COLUMNS.filter((c) => c.id !== task.status).map((col) => (
 						<button
 							key={col.id}
 							type="button"
-							onClick={() => onStatusChange(task.id, col.id)}
-							className="rounded px-1.5 py-0.5 bg-muted/60 hover:bg-primary hover:text-primary-foreground text-muted-foreground text-[10px] font-medium transition-colors cursor-pointer"
+							onClick={(e) => {
+								e.stopPropagation();
+								onStatusChange(task.id, col.id);
+							}}
+							className="rounded px-1.5 py-0.5 bg-muted/70 hover:bg-primary hover:text-primary-foreground text-muted-foreground text-[10px] font-medium transition-colors cursor-pointer"
 						>
-							{col.label.slice(0, 3)}
+							{col.label === "In Progress"
+								? "Prog"
+								: col.label === "In Review"
+									? "Rev"
+									: col.label}
 						</button>
 					))}
 				</div>
+			</div>
+		</div>
+	);
+};
+
+interface KanbanColumnProps {
+	column: (typeof COLUMNS)[number];
+	columnTasks: Task[];
+	onStatusChange: (taskId: string, newStatus: TaskStatus) => void;
+}
+
+const KanbanColumn = ({
+	column,
+	columnTasks,
+	onStatusChange,
+}: KanbanColumnProps) => {
+	const { setNodeRef, isOver } = useDroppable({
+		id: column.id,
+	});
+
+	return (
+		<div
+			ref={setNodeRef}
+			id={column.id}
+			className={`flex flex-col rounded-xl border border-border bg-muted/20 min-h-[500px] transition-colors ${
+				isOver ? "border-primary/60 bg-primary/5 ring-2 ring-primary/20" : ""
+			}`}
+		>
+			{/* Column Header */}
+			<div className="flex items-center justify-between p-3.5 border-b border-border/60">
+				<div className="flex items-center gap-2">
+					<span
+						className={`rounded-md px-2 py-0.5 text-xs font-semibold ${column.color}`}
+					>
+						{column.label}
+					</span>
+				</div>
+				<Badge variant="secondary" className="text-xs h-5 px-1.5">
+					{columnTasks.length}
+				</Badge>
+			</div>
+
+			{/* Tasks Container */}
+			<div className="flex-1 p-2 space-y-2.5">
+				<SortableContext
+					items={columnTasks.map((t) => t.id)}
+					strategy={verticalListSortingStrategy}
+				>
+					{columnTasks.map((task) => (
+						<SortableTaskCard
+							key={task.id}
+							task={task}
+							onStatusChange={onStatusChange}
+						/>
+					))}
+				</SortableContext>
+
+				{columnTasks.length === 0 && (
+					<div
+						className={`h-32 border border-dashed rounded-lg flex items-center justify-center text-xs transition-colors ${
+							isOver
+								? "border-primary text-primary font-medium bg-primary/10"
+								: "border-border/60 text-muted-foreground/60"
+						}`}
+					>
+						Drop tasks here
+					</div>
+				)}
 			</div>
 		</div>
 	);
@@ -265,6 +341,10 @@ export default function KanbanBoardPage() {
 			if (context?.prevTasks) {
 				queryClient.setQueryData(["tasks"], context.prevTasks);
 			}
+		},
+		onSuccess: (_, { status }) => {
+			const label = COLUMNS.find((c) => c.id === status)?.label || status;
+			toast.success(`Task moved to ${label}`);
 		},
 		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: ["tasks"] });
@@ -376,47 +456,12 @@ export default function KanbanBoardPage() {
 								);
 
 								return (
-									<div
+									<KanbanColumn
 										key={column.id}
-										id={column.id}
-										className="flex flex-col rounded-xl border border-border bg-muted/20 min-h-[500px]"
-									>
-										{/* Column Header */}
-										<div className="flex items-center justify-between p-3.5 border-b border-border/60">
-											<div className="flex items-center gap-2">
-												<span
-													className={`rounded-md px-2 py-0.5 text-xs font-semibold ${column.color}`}
-												>
-													{column.label}
-												</span>
-											</div>
-											<Badge variant="secondary" className="text-xs h-5 px-1.5">
-												{columnTasks.length}
-											</Badge>
-										</div>
-
-										{/* Tasks Container */}
-										<div className="flex-1 p-2 space-y-2.5">
-											<SortableContext
-												items={columnTasks.map((t) => t.id)}
-												strategy={verticalListSortingStrategy}
-											>
-												{columnTasks.map((task) => (
-													<SortableTaskCard
-														key={task.id}
-														task={task}
-														onStatusChange={handleStatusChange}
-													/>
-												))}
-											</SortableContext>
-
-											{columnTasks.length === 0 && (
-												<div className="h-32 border border-dashed border-border/60 rounded-lg flex items-center justify-center text-xs text-muted-foreground/60">
-													Drop tasks here
-												</div>
-											)}
-										</div>
-									</div>
+										column={column}
+										columnTasks={columnTasks}
+										onStatusChange={handleStatusChange}
+									/>
 								);
 							})}
 						</div>

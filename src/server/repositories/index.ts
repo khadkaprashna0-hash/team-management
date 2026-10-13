@@ -337,6 +337,42 @@ export const projectRepository = {
 };
 
 // --- TASK REPOSITORY ---
+const populateTask = (t: Task): Task => {
+	const subs = store.subtasks.filter((s) => s.taskId === t.id);
+	const activeTransfer =
+		store.transfers.find(
+			(tr) => tr.taskId === t.id && tr.status === "pending",
+		) || null;
+	const obligation = store.paymentObligations.find((o) => o.taskId === t.id);
+	let paymentObligation: PaymentObligationWithSummary | null = null;
+	if (obligation) {
+		const records = store.paymentRecords.filter(
+			(r) => r.obligationId === obligation.id,
+		);
+		const summary = calculatePaymentSummary(
+			obligation.agreedAmount,
+			records,
+			obligation.dueDate,
+		);
+		paymentObligation = {
+			...obligation,
+			...summary,
+			records,
+			taskTitle: t.title,
+		};
+	}
+	return {
+		...t,
+		project: store.projects.find((p) => p.id === t.projectId) || null,
+		assignee: store.users.find((u) => u.id === t.assigneeId) || null,
+		creator: store.users.find((u) => u.id === t.createdBy) || null,
+		subtasks: subs,
+		subtaskProgress: calculateSubtaskProgress(subs),
+		activeTransfer,
+		paymentObligation,
+	};
+};
+
 export const taskRepository = {
 	list: async (
 		workspaceId: string,
@@ -373,22 +409,7 @@ export const taskRepository = {
 			);
 		}
 
-		return list.map((t) => {
-			const subs = store.subtasks.filter((s) => s.taskId === t.id);
-			const activeTransfer =
-				store.transfers.find(
-					(tr) => tr.taskId === t.id && tr.status === "pending",
-				) || null;
-			return {
-				...t,
-				project: store.projects.find((p) => p.id === t.projectId) || null,
-				assignee: store.users.find((u) => u.id === t.assigneeId) || null,
-				creator: store.users.find((u) => u.id === t.createdBy) || null,
-				subtasks: subs,
-				subtaskProgress: calculateSubtaskProgress(subs),
-				activeTransfer,
-			};
-		});
+		return list.map(populateTask);
 	},
 	getById: async (
 		workspaceId: string,
@@ -398,39 +419,7 @@ export const taskRepository = {
 			(task) => task.workspaceId === workspaceId && task.id === taskId,
 		);
 		if (!t) return null;
-		const subs = store.subtasks.filter((s) => s.taskId === t.id);
-		const activeTransfer =
-			store.transfers.find(
-				(tr) => tr.taskId === t.id && tr.status === "pending",
-			) || null;
-		const obligation = store.paymentObligations.find((o) => o.taskId === t.id);
-		let paymentObligation: PaymentObligationWithSummary | null = null;
-		if (obligation) {
-			const records = store.paymentRecords.filter(
-				(r) => r.obligationId === obligation.id,
-			);
-			const summary = calculatePaymentSummary(
-				obligation.agreedAmount,
-				records,
-				obligation.dueDate,
-			);
-			paymentObligation = {
-				...obligation,
-				...summary,
-				records,
-				taskTitle: t.title,
-			};
-		}
-		return {
-			...t,
-			project: store.projects.find((p) => p.id === t.projectId) || null,
-			assignee: store.users.find((u) => u.id === t.assigneeId) || null,
-			creator: store.users.find((u) => u.id === t.createdBy) || null,
-			subtasks: subs,
-			subtaskProgress: calculateSubtaskProgress(subs),
-			activeTransfer,
-			paymentObligation,
-		};
+		return populateTask(t);
 	},
 	create: async (data: {
 		workspaceId: string;
@@ -484,7 +473,7 @@ export const taskRepository = {
 			createdAt: new Date().toISOString(),
 		});
 
-		return newTask;
+		return populateTask(newTask);
 	},
 	update: async (
 		workspaceId: string,
@@ -509,7 +498,7 @@ export const taskRepository = {
 			updatedAt: new Date().toISOString(),
 		};
 		store.tasks[index] = updated;
-		return updated;
+		return populateTask(updated);
 	},
 	updateStatusAndPosition: async (
 		workspaceId: string,
@@ -525,7 +514,7 @@ export const taskRepository = {
 		task.boardPosition = newPosition;
 		task.completedDate = status === "done" ? new Date().toISOString() : null;
 		task.updatedAt = new Date().toISOString();
-		return task;
+		return populateTask(task);
 	},
 	createSubtask: async (
 		taskId: string,
