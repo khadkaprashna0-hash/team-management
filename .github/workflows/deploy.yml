@@ -1,0 +1,60 @@
+name: Deploy Team Management
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Git revision to deploy
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: team-management-production
+  cancel-in-progress: false
+
+env:
+  APP_PATH: /opt/apps/team-management
+  SERVICE_NAME: team-management.service
+  APP_URL: https://taxcare.com.np
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check out deployment revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.revision }}
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_SSH_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
+
+      - name: Upload deployment script
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_USER"
+          ssh_opts="-i $HOME/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+          scp $ssh_opts scripts/deploy-vps.sh "$DEPLOY_USER@$DEPLOY_HOST:/tmp/team-management-deploy-$GITHUB_SHA.sh"
+          ssh $ssh_opts "$DEPLOY_USER@$DEPLOY_HOST" "chmod 700 /tmp/team-management-deploy-$GITHUB_SHA.sh && /tmp/team-management-deploy-$GITHUB_SHA.sh '$GITHUB_SHA' '$APP_PATH' '$SERVICE_NAME' '$APP_URL'"
+
+      - name: Clean up SSH material
+        if: always()
+        run: rm -f "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
