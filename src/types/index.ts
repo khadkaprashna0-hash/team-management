@@ -37,6 +37,10 @@ export interface UserProfile {
 	phoneNumber?: string | null;
 	jobTitle?: string | null;
 	timezone: string;
+	isOnline?: boolean;
+	lastActiveAt?: string | null;
+	lastLoginAt?: string | null;
+	lastLogoutAt?: string | null;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -44,6 +48,8 @@ export interface UserProfile {
 export interface Workspace {
 	id: string;
 	name: string;
+	appName?: string | null;
+	logoUrl?: string | null;
 	slug: string;
 	currency: string;
 	createdBy: string;
@@ -110,6 +116,7 @@ export interface Task {
 	referenceNum: number;
 	workspaceId: string;
 	projectId?: string | null;
+	clientName?: string | null;
 	title: string;
 	description?: string | null;
 	status: TaskStatus;
@@ -166,6 +173,7 @@ export interface TaskActivity {
 	id: string;
 	workspaceId: string;
 	taskId?: string | null;
+	clientId?: string | null;
 	actorId: string;
 	entityType: string;
 	entityId: string;
@@ -173,12 +181,23 @@ export interface TaskActivity {
 	metadata?: Record<string, unknown> | null;
 	createdAt: string;
 	actor?: UserProfile;
+	task?: {
+		id: string;
+		referenceNum: number;
+		title: string;
+	} | null;
+	client?: {
+		id: string;
+		name: string;
+		panNumber: string;
+	} | null;
 }
 
 export interface PaymentObligation {
 	id: string;
 	workspaceId: string;
-	taskId: string;
+	taskId?: string | null;
+	clientId?: string | null;
 	payerName: string;
 	payeeName: string;
 	payerUserId?: string | null;
@@ -217,6 +236,7 @@ export interface PaymentObligationWithSummary extends PaymentObligation {
 	isOverdue: boolean;
 	records: PaymentRecord[];
 	taskTitle?: string;
+	projectName?: string | null;
 }
 
 export interface Notification {
@@ -248,4 +268,21 @@ export interface DashboardMetrics {
 		outstanding: string;
 		overdue: string;
 	} | null;
+}
+
+export interface Client {
+	id: string;
+	workspaceId: string;
+	name: string;
+	contactNumber: string;
+	panNumber: string;
+	password: string;
+	email?: string | null;
+	address?: string | null;
+	notes?: string | null;
+	createdBy: string;
+	createdAt: string;
+	updatedAt: string;
+	creator?: UserProfile | null;
+	activityCount?: number;
 }

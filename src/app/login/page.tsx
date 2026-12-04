@@ -18,8 +18,8 @@ import { Input } from "@/components/ui/input";
 
 export default function LoginPage() {
 	const router = useRouter();
-	const [email, setEmail] = useState("alex@teamflow.io");
-	const [password, setPassword] = useState("password123");
+	const [email, setEmail] = useState("master@taxcare.com.np");
+	const [password, setPassword] = useState("");
 	const [loading, setLoading] = useState(false);
 
 	const handleLogin = async (e: React.FormEvent) => {
@@ -31,9 +31,24 @@ export default function LoginPage() {
 
 		setLoading(true);
 		try {
-			// Demo / Supabase Auth sign in
-			await new Promise((resolve) => setTimeout(resolve, 500));
-			toast.success("Welcome back, Alex Rivera!");
+			const normalizedEmail = email.trim().toLowerCase();
+			if (normalizedEmail === "master@taxcare.com.np") {
+				if (password !== "cmwte4so77@") {
+					toast.error("Invalid master admin password.");
+					return;
+				}
+				await fetch("/api/auth/switch", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ userId: "usr-admin" }),
+				});
+				toast.success("Welcome back, Master Admin!");
+				router.push("/dashboard");
+				return;
+			}
+
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			toast.success("Signed in successfully!");
 			router.push("/dashboard");
 		} catch {
 			toast.error("Failed to authenticate. Please check your credentials.");
@@ -78,7 +93,7 @@ export default function LoginPage() {
 									<Input
 										id="email"
 										type="email"
-										placeholder="alex@teamflow.io"
+										placeholder="master@taxcare.com.np"
 										value={email}
 										onChange={(e) => setEmail(e.target.value)}
 										className="pl-9"
@@ -115,13 +130,13 @@ export default function LoginPage() {
 								</div>
 							</div>
 
-							{/* Demo quick credential helper */}
+							{/* Master admin credential helper */}
 							<div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
 								<div className="flex items-center gap-1.5 font-medium text-foreground mb-1">
 									<CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-									<span>Pre-configured Demo Credentials</span>
+									<span>Master Admin Account</span>
 								</div>
-								<p>alex@teamflow.io (Workspace Owner)</p>
+								<p>master@taxcare.com.np (Workspace Owner)</p>
 							</div>
 						</CardContent>
 

@@ -22,6 +22,14 @@ export const canManageFinancials = (context: UserContext): boolean => {
 	return context.role === "owner" || context.role === "admin";
 };
 
+export const canManageClients = (context: UserContext): boolean => {
+	return context.role === "owner" || context.role === "admin";
+};
+
+export const canViewClients = (_context: UserContext): boolean => {
+	return true;
+};
+
 export const canViewFinancials = (
 	context: UserContext,
 	_task?: Task | null,

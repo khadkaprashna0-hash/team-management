@@ -9,6 +9,7 @@ import {
 	FolderKanban,
 	Plus,
 	Search,
+	Trash2,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -39,7 +40,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type {
-	Project,
+	Client,
 	Task,
 	TaskPriority,
 	TaskStatus,
@@ -58,12 +59,15 @@ export default function TasksPage() {
 	// Create Task dialog state
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const [newTitle, setNewTitle] = useState("");
+	const [selectedClientOption, setSelectedClientOption] =
+		useState<string>("none");
+	const [newClientName, setNewClientName] = useState("");
 	const [newDescription, setNewDescription] = useState("");
 	const [newPriority, setNewPriority] = useState<TaskPriority>("medium");
 	const [newStatus, setNewStatus] = useState<TaskStatus>("todo");
-	const [newProjectId, setNewProjectId] = useState<string>("none");
 	const [newAssigneeId, setNewAssigneeId] = useState<string>("none");
 	const [newDueDate, setNewDueDate] = useState("");
+	const [newTotalAmount, setNewTotalAmount] = useState("");
 
 	// Handover dialog state
 	const [transferDialogOpen, setTransferDialogOpen] = useState(false);
@@ -72,22 +76,16 @@ export default function TasksPage() {
 	const [transferToUserId, setTransferToUserId] = useState<string>("");
 	const [transferReason, setTransferReason] = useState("");
 
+	// Delete task dialog state
+	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+	const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
+
 	// Fetch tasks
 	const { data: tasks, isLoading: tasksLoading } = useQuery<Task[]>({
 		queryKey: ["tasks"],
 		queryFn: async () => {
 			const res = await fetch("/api/tasks");
 			if (!res.ok) throw new Error("Failed to load tasks");
-			return res.json();
-		},
-	});
-
-	// Fetch projects
-	const { data: projects } = useQuery<Project[]>({
-		queryKey: ["projects"],
-		queryFn: async () => {
-			const res = await fetch("/api/projects");
-			if (!res.ok) throw new Error("Failed to load projects");
 			return res.json();
 		},
 	});
@@ -102,28 +100,73 @@ export default function TasksPage() {
 		},
 	});
 
+	// Fetch registered clients
+	const { data: clients } = useQuery<Client[]>({
+		queryKey: ["clients"],
+		queryFn: async () => {
+			const res = await fetch("/api/clients");
+			if (!res.ok) throw new Error("Failed to load clients");
+			return res.json();
+		},
+	});
+
 	// Create task mutation
 	const createTaskMutation = useMutation({
-		mutationFn: async (taskData: Record<string, unknown>) => {
+		mutationFn: async (payload: {
+			taskData: Record<string, unknown>;
+			totalAmount?: string;
+			clientId?: string | null;
+			clientName?: string | null;
+			dueDate?: string | null;
+		}) => {
 			const res = await fetch("/api/tasks", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(taskData),
+				body: JSON.stringify(payload.taskData),
 			});
 			if (!res.ok) {
 				const err = await res.json();
 				throw new Error(err.error || "Failed to create task");
 			}
-			return res.json();
+			const createdTask: Task = await res.json();
+
+			const amountNum = Number(payload.totalAmount);
+			if (payload.totalAmount && !Number.isNaN(amountNum) && amountNum > 0) {
+				const obRes = await fetch("/api/payments/obligations", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						taskId: createdTask.id,
+						clientId: payload.clientId || null,
+						payerName: payload.clientName || createdTask.title,
+						payeeName: "TeamFlow Studio",
+						agreedAmount: amountNum.toFixed(2),
+						dueDate: payload.dueDate || null,
+						notes: `Task: ${createdTask.title}`,
+					}),
+				});
+				if (!obRes.ok) {
+					const obErr = await obRes.json();
+					throw new Error(
+						obErr.error || "Task created, but failed to save total amount",
+					);
+				}
+			}
+
+			return createdTask;
 		},
 		onSuccess: () => {
 			toast.success("Task created successfully!");
 			setDialogOpen(false);
 			setNewTitle("");
+			setSelectedClientOption("none");
+			setNewClientName("");
 			setNewDescription("");
 			setNewDueDate("");
+			setNewTotalAmount("");
 			queryClient.invalidateQueries({ queryKey: ["tasks"] });
 			queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
+			queryClient.invalidateQueries({ queryKey: ["payment-obligations"] });
 		},
 		onError: (err: Error) => {
 			toast.error(err.message);
@@ -161,21 +204,62 @@ export default function TasksPage() {
 		},
 	});
 
+	// Delete task mutation
+	const deleteTaskMutation = useMutation({
+		mutationFn: async (taskId: string) => {
+			const res = await fetch(`/api/tasks/${taskId}`, {
+				method: "DELETE",
+			});
+			if (!res.ok) {
+				const err = await res.json();
+				throw new Error(err.error || "Failed to delete task");
+			}
+			return res.json();
+		},
+		onSuccess: () => {
+			toast.success("Task removed successfully!");
+			setDeleteDialogOpen(false);
+			setTaskToDelete(null);
+			queryClient.invalidateQueries({ queryKey: ["tasks"] });
+			queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
+			queryClient.invalidateQueries({ queryKey: ["payment-obligations"] });
+		},
+		onError: (err: Error) => {
+			toast.error(err.message);
+		},
+	});
+
 	const handleCreateTask = (e: React.FormEvent) => {
 		e.preventDefault();
 		if (!newTitle.trim()) {
 			toast.error("Please enter a task title.");
 			return;
 		}
+		if (newTotalAmount && Number(newTotalAmount) < 0) {
+			toast.error("Total amount cannot be negative.");
+			return;
+		}
+
+		const dueDateIso = newDueDate ? new Date(newDueDate).toISOString() : null;
+		const resolvedClientId =
+			selectedClientOption !== "none" && selectedClientOption !== "custom"
+				? selectedClientOption
+				: null;
 
 		createTaskMutation.mutate({
-			title: newTitle.trim(),
-			description: newDescription.trim() || null,
-			priority: newPriority,
-			status: newStatus,
-			projectId: newProjectId !== "none" ? newProjectId : null,
-			assigneeId: newAssigneeId !== "none" ? newAssigneeId : null,
-			dueDate: newDueDate ? new Date(newDueDate).toISOString() : null,
+			taskData: {
+				title: newTitle.trim(),
+				clientName: newClientName.trim() || null,
+				description: newDescription.trim() || null,
+				priority: newPriority,
+				status: newStatus,
+				assigneeId: newAssigneeId !== "none" ? newAssigneeId : null,
+				dueDate: dueDateIso,
+			},
+			totalAmount: newTotalAmount.trim() || undefined,
+			clientId: resolvedClientId,
+			clientName: newClientName.trim() || null,
+			dueDate: dueDateIso,
 		});
 	};
 
@@ -226,6 +310,13 @@ export default function TasksPage() {
 
 					<div className="flex items-center gap-2">
 						<Button asChild variant="outline">
+							<Link href="/tasks/transfers">
+								<ArrowLeftRight className="mr-2 h-4 w-4" />
+								Transfers
+							</Link>
+						</Button>
+
+						<Button asChild variant="outline">
 							<Link href="/tasks/board">
 								<FolderKanban className="mr-2 h-4 w-4" />
 								Kanban Board
@@ -265,6 +356,39 @@ export default function TasksPage() {
 													onChange={(e) => setNewTitle(e.target.value)}
 													required
 												/>
+											</div>
+
+											<div className="space-y-1.5">
+												<label
+													htmlFor="task-client-select"
+													className="text-xs font-semibold text-foreground"
+												>
+													Client Name
+												</label>
+												<Select
+													value={selectedClientOption}
+													onValueChange={(val) => {
+														setSelectedClientOption(val);
+														if (val === "none") {
+															setNewClientName("");
+														} else {
+															const found = clients?.find((c) => c.id === val);
+															setNewClientName(found?.name || "");
+														}
+													}}
+												>
+													<SelectTrigger id="task-client-select">
+														<SelectValue placeholder="Choose a registered client" />
+													</SelectTrigger>
+													<SelectContent>
+														<SelectItem value="none">No Client</SelectItem>
+														{clients?.map((c) => (
+															<SelectItem key={c.id} value={c.id}>
+																{c.name}
+															</SelectItem>
+														))}
+													</SelectContent>
+												</Select>
 											</div>
 
 											<div className="grid grid-cols-2 gap-3">
@@ -324,71 +448,64 @@ export default function TasksPage() {
 												</div>
 											</div>
 
+											<div className="space-y-1.5">
+												<label
+													htmlFor="task-assignee"
+													className="text-xs font-semibold text-foreground"
+												>
+													Assignee
+												</label>
+												<Select
+													value={newAssigneeId}
+													onValueChange={setNewAssigneeId}
+												>
+													<SelectTrigger id="task-assignee">
+														<SelectValue placeholder="Assign To" />
+													</SelectTrigger>
+													<SelectContent>
+														<SelectItem value="none">Unassigned</SelectItem>
+														{members?.map((m) => (
+															<SelectItem key={m.userId} value={m.userId}>
+																{m.user?.fullName || m.userId}
+															</SelectItem>
+														))}
+													</SelectContent>
+												</Select>
+											</div>
+
 											<div className="grid grid-cols-2 gap-3">
 												<div className="space-y-1.5">
 													<label
-														htmlFor="task-project"
+														htmlFor="task-total-amount"
 														className="text-xs font-semibold text-foreground"
 													>
-														Project
+														Total Amount (NPR)
 													</label>
-													<Select
-														value={newProjectId}
-														onValueChange={setNewProjectId}
-													>
-														<SelectTrigger id="task-project">
-															<SelectValue placeholder="Select Project" />
-														</SelectTrigger>
-														<SelectContent>
-															<SelectItem value="none">Standalone</SelectItem>
-															{projects?.map((p) => (
-																<SelectItem key={p.id} value={p.id}>
-																	{p.name}
-																</SelectItem>
-															))}
-														</SelectContent>
-													</Select>
+													<Input
+														id="task-total-amount"
+														type="number"
+														step="0.01"
+														min="0"
+														placeholder="e.g. 25000.00"
+														value={newTotalAmount}
+														onChange={(e) => setNewTotalAmount(e.target.value)}
+													/>
 												</div>
 
 												<div className="space-y-1.5">
 													<label
-														htmlFor="task-assignee"
+														htmlFor="task-due-date"
 														className="text-xs font-semibold text-foreground"
 													>
-														Assignee
+														Due Date
 													</label>
-													<Select
-														value={newAssigneeId}
-														onValueChange={setNewAssigneeId}
-													>
-														<SelectTrigger id="task-assignee">
-															<SelectValue placeholder="Assign To" />
-														</SelectTrigger>
-														<SelectContent>
-															<SelectItem value="none">Unassigned</SelectItem>
-															{members?.map((m) => (
-																<SelectItem key={m.userId} value={m.userId}>
-																	{m.user?.fullName || m.userId}
-																</SelectItem>
-															))}
-														</SelectContent>
-													</Select>
+													<Input
+														id="task-due-date"
+														type="date"
+														value={newDueDate}
+														onChange={(e) => setNewDueDate(e.target.value)}
+													/>
 												</div>
-											</div>
-
-											<div className="space-y-1.5">
-												<label
-													htmlFor="task-due-date"
-													className="text-xs font-semibold text-foreground"
-												>
-													Due Date
-												</label>
-												<Input
-													id="task-due-date"
-													type="date"
-													value={newDueDate}
-													onChange={(e) => setNewDueDate(e.target.value)}
-												/>
 											</div>
 
 											<div className="space-y-1.5">
@@ -527,6 +644,15 @@ export default function TasksPage() {
 										</div>
 
 										<div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+											{t.clientName && (
+												<Badge
+													variant="secondary"
+													className="text-[10px] font-medium px-2 py-0"
+												>
+													Client: {t.clientName}
+												</Badge>
+											)}
+
 											{t.project && (
 												<span className="flex items-center gap-1 font-medium text-foreground">
 													<Briefcase className="h-3 w-3 text-muted-foreground" />
@@ -611,6 +737,22 @@ export default function TasksPage() {
 											<ArrowLeftRight className="mr-1 h-3.5 w-3.5 text-primary" />
 											Handover
 										</Button>
+
+										{/* Remove Task Button (Admin Only) */}
+										{isAdmin && (
+											<Button
+												size="sm"
+												variant="ghost"
+												className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
+												onClick={() => {
+													setTaskToDelete(t);
+													setDeleteDialogOpen(true);
+												}}
+												title="Remove Task"
+											>
+												<Trash2 className="h-4 w-4" />
+											</Button>
+										)}
 
 										<Button
 											asChild
@@ -716,6 +858,44 @@ export default function TasksPage() {
 								</Button>
 							</DialogFooter>
 						</form>
+					</DialogContent>
+				</Dialog>
+
+				{/* Delete Task Confirmation Dialog */}
+				<Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+					<DialogContent className="max-w-md">
+						<DialogHeader>
+							<DialogTitle className="text-destructive flex items-center gap-2">
+								<Trash2 className="h-5 w-5" />
+								Remove Task
+							</DialogTitle>
+							<DialogDescription>
+								Are you sure you want to remove{" "}
+								<strong>
+									TASK-{taskToDelete?.referenceNum}: {taskToDelete?.title}
+								</strong>
+								? This action cannot be undone.
+							</DialogDescription>
+						</DialogHeader>
+
+						<DialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setDeleteDialogOpen(false)}
+							>
+								Cancel
+							</Button>
+							<Button
+								variant="destructive"
+								onClick={() =>
+									taskToDelete && deleteTaskMutation.mutate(taskToDelete.id)
+								}
+								disabled={deleteTaskMutation.isPending}
+							>
+								{deleteTaskMutation.isPending ? "Removing..." : "Yes, Remove"}
+							</Button>
+						</DialogFooter>
 					</DialogContent>
 				</Dialog>
 			</div>

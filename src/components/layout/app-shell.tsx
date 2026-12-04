@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
 
@@ -11,11 +11,29 @@ interface AppShellProps {
 export const AppShell = ({ children }: AppShellProps) => {
 	const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
+	useEffect(() => {
+		const ping = () => {
+			fetch("/api/auth/presence", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ action: "heartbeat" }),
+			}).catch(() => {});
+		};
+		const interval = setInterval(ping, 30_000);
+		return () => clearInterval(interval);
+	}, []);
+
 	return (
 		<div className="flex min-h-screen bg-background">
 			{/* Desktop Sidebar */}
 			<div className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 z-30">
-				<Sidebar />
+				<Suspense
+					fallback={
+						<div className="h-full w-64 border-r border-border bg-card/60" />
+					}
+				>
+					<Sidebar />
+				</Suspense>
 			</div>
 
 			{/* Mobile Sidebar Overlay */}
@@ -28,7 +46,13 @@ export const AppShell = ({ children }: AppShellProps) => {
 						onClick={() => setMobileSidebarOpen(false)}
 					/>
 					<div className="relative z-50 flex w-64 max-w-xs flex-1 flex-col h-full bg-card shadow-xl">
-						<Sidebar onClose={() => setMobileSidebarOpen(false)} />
+						<Suspense
+							fallback={
+								<div className="h-full w-64 border-r border-border bg-card/60" />
+							}
+						>
+							<Sidebar onClose={() => setMobileSidebarOpen(false)} />
+						</Suspense>
 					</div>
 				</div>
 			)}

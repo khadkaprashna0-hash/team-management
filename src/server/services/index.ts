@@ -2,14 +2,18 @@ import {
 	canCreateTask,
 	canDeleteTask,
 	canInitiateTransfer,
+	canManageClients,
 	canManageFinancials,
 	canManageMembers,
 	canManageProjects,
 	canRespondToTransfer,
 	canUpdateTaskStatus,
+	canViewFinancials,
 	isMemberAssignedToProject,
 } from "@/server/permissions";
 import {
+	activityRepository,
+	clientRepository,
 	dashboardRepository,
 	notificationRepository,
 	paymentRepository,
@@ -17,9 +21,11 @@ import {
 	taskRepository,
 	transferRepository,
 	userRepository,
+	workspaceBackupRepository,
 	workspaceRepository,
 } from "@/server/repositories";
 import type {
+	Client,
 	DashboardMetrics,
 	Notification,
 	PaymentObligation,
@@ -28,6 +34,7 @@ import type {
 	Project,
 	Subtask,
 	Task,
+	TaskActivity,
 	TaskComment,
 	TaskStatus,
 	TaskTransfer,
@@ -109,19 +116,43 @@ export const workspaceService = {
 		workspaceId: string,
 		email: string,
 		role: WorkspaceRole = "member",
+		fullName?: string,
 	): Promise<WorkspaceMember> => {
 		const { membership } = await getAuthenticatedContext(userId, workspaceId);
 		if (!canManageMembers({ userId, workspaceId, role: membership.role })) {
 			throw new Error("Forbidden: Only owners and admins can invite members.");
 		}
+		if (role === "owner") {
+			throw new Error(
+				"Cannot add another owner. Only admin or member roles can be added.",
+			);
+		}
 
 		// Find or provision user
-		let targetUser = await userRepository.getByEmail(email);
+		const cleanName = fullName?.trim();
+		const firstToken =
+			cleanName
+				?.split(/\s+/)[0]
+				?.toLowerCase()
+				.replace(/[^a-z0-9._-]/g, "") || "";
+		const resolvedEmail =
+			email?.trim() ||
+			(firstToken ? `${firstToken}@taxcare.com.np` : "");
+		if (!resolvedEmail) {
+			throw new Error("Member email or name is required.");
+		}
+		let targetUser = await userRepository.getByEmail(resolvedEmail);
 		if (!targetUser) {
 			targetUser = await userRepository.upsertProfile({
-				id: `usr-${Date.now()}`,
-				email,
-				fullName: email.split("@")[0] || "New Member",
+				id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+				email: resolvedEmail,
+				fullName: cleanName || resolvedEmail.split("@")[0] || "New Member",
+			});
+		} else if (cleanName && targetUser.fullName !== cleanName) {
+			targetUser = await userRepository.upsertProfile({
+				id: targetUser.id,
+				email: targetUser.email,
+				fullName: cleanName,
 			});
 		}
 
@@ -144,11 +175,160 @@ export const workspaceService = {
 		if (targetUserId === userId && newRole !== "owner") {
 			throw new Error("Cannot demote yourself from owner.");
 		}
+		if (newRole === "owner" && targetUserId !== userId) {
+			throw new Error(
+				"Cannot assign owner role. Only admin or member roles can be assigned.",
+			);
+		}
 		return workspaceRepository.updateMemberRole(
 			workspaceId,
 			targetUserId,
 			newRole,
 		);
+	},
+	updateWorkspace: async (
+		userId: string,
+		workspaceId: string,
+		data: {
+			name?: string;
+			appName?: string | null;
+			logoUrl?: string | null;
+			slug?: string;
+			currency?: string;
+		},
+	): Promise<Workspace> => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+		if (membership.role !== "owner" && membership.role !== "admin") {
+			throw new Error(
+				"Forbidden: Only administrators can update workspace settings.",
+			);
+		}
+		if (data.name !== undefined && !data.name.trim()) {
+			throw new Error("Workspace name is required.");
+		}
+		const updated = await workspaceRepository.update(workspace.id, {
+			name: data.name?.trim(),
+			appName:
+				data.appName !== undefined ? data.appName?.trim() || null : undefined,
+			logoUrl: data.logoUrl,
+			slug: data.slug?.trim(),
+			currency: data.currency?.trim(),
+		});
+		if (!updated) {
+			throw new Error("Workspace not found.");
+		}
+		return updated;
+	},
+	updateMemberDetails: async (
+		userId: string,
+		workspaceId: string,
+		targetUserId: string,
+		data: {
+			fullName?: string;
+			email?: string;
+			jobTitle?: string | null;
+			phoneNumber?: string | null;
+			role?: WorkspaceRole;
+		},
+	): Promise<WorkspaceMember> => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+		if (
+			!canManageMembers({
+				userId,
+				workspaceId: workspace.id,
+				role: membership.role,
+			})
+		) {
+			throw new Error(
+				"Forbidden: Only administrators can edit team member details.",
+			);
+		}
+		const targetMember = await workspaceRepository.getMember(
+			workspace.id,
+			targetUserId,
+		);
+		if (
+			targetUserId === "usr-admin" ||
+			targetMember?.user?.email?.toLowerCase() === "master@taxcare.com.np"
+		) {
+			throw new Error("Master admin details cannot be modified.");
+		}
+		if (targetUserId === userId && data.role && data.role !== "owner") {
+			throw new Error("Cannot demote yourself from owner.");
+		}
+		if (data.role === "owner") {
+			throw new Error(
+				"Cannot assign owner role. Only admin or member roles can be assigned.",
+			);
+		}
+		if (data.fullName !== undefined && !data.fullName.trim()) {
+			throw new Error("Member full name is required.");
+		}
+		if (data.email !== undefined && !data.email.trim()) {
+			throw new Error("Member email is required.");
+		}
+		const updated = await workspaceRepository.updateMemberDetails(
+			workspace.id,
+			targetUserId,
+			{
+				fullName: data.fullName?.trim(),
+				email: data.email?.trim(),
+				jobTitle:
+					data.jobTitle !== undefined
+						? data.jobTitle?.trim() || null
+						: undefined,
+				phoneNumber:
+					data.phoneNumber !== undefined
+						? data.phoneNumber?.trim() || null
+						: undefined,
+				role: data.role,
+			},
+		);
+		if (!updated) {
+			throw new Error("Member not found.");
+		}
+		return updated;
+	},
+	removeMember: async (
+		userId: string,
+		workspaceId: string,
+		targetUserId: string,
+	): Promise<boolean> => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+		if (
+			!canManageMembers({
+				userId,
+				workspaceId: workspace.id,
+				role: membership.role,
+			})
+		) {
+			throw new Error(
+				"Forbidden: Only administrators can remove team members.",
+			);
+		}
+		if (targetUserId === userId) {
+			throw new Error("Cannot remove yourself from the workspace.");
+		}
+		const targetMember = await workspaceRepository.getMember(
+			workspace.id,
+			targetUserId,
+		);
+		if (!targetMember) {
+			throw new Error("Member not found.");
+		}
+		if (targetMember.role === "owner") {
+			throw new Error("Cannot remove the workspace owner.");
+		}
+		return workspaceRepository.removeMember(workspace.id, targetUserId);
 	},
 };
 
@@ -292,6 +472,7 @@ export const taskService = {
 		workspaceId: string,
 		data: {
 			projectId?: string | null;
+			clientName?: string | null;
 			title: string;
 			description?: string | null;
 			status?: TaskStatus;
@@ -309,6 +490,7 @@ export const taskService = {
 		return taskRepository.create({
 			workspaceId,
 			projectId: data.projectId,
+			clientName: data.clientName,
 			title: data.title,
 			description: data.description,
 			status: data.status,
@@ -558,7 +740,8 @@ export const paymentService = {
 		userId: string,
 		workspaceId: string,
 		data: {
-			taskId: string;
+			taskId?: string | null;
+			clientId?: string | null;
 			payerName: string;
 			payeeName: string;
 			agreedAmount: string;
@@ -575,7 +758,8 @@ export const paymentService = {
 		}
 		return paymentRepository.createObligation({
 			workspaceId,
-			taskId: data.taskId,
+			taskId: data.taskId || null,
+			clientId: data.clientId || null,
 			payerName: data.payerName,
 			payeeName: data.payeeName,
 			agreedAmount: data.agreedAmount,
@@ -584,6 +768,50 @@ export const paymentService = {
 			notes: data.notes,
 			createdBy: userId,
 		});
+	},
+	updateObligation: async (
+		userId: string,
+		workspaceId: string,
+		obligationId: string,
+		data: Partial<{
+			payerName: string;
+			payeeName: string;
+			agreedAmount: string;
+			dueDate: string | null;
+			notes: string | null;
+		}>,
+	): Promise<PaymentObligation> => {
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		if (!canManageFinancials({ userId, workspaceId, role: membership.role })) {
+			throw new Error("Forbidden: Cannot update payment obligations.");
+		}
+		const existing = await paymentRepository.getObligationById(obligationId);
+		if (!existing || existing.workspaceId !== workspaceId) {
+			throw new Error("Payment obligation not found.");
+		}
+		const updated = await paymentRepository.updateObligation(
+			obligationId,
+			data,
+		);
+		if (!updated) {
+			throw new Error("Payment obligation not found.");
+		}
+		return updated;
+	},
+	deleteObligation: async (
+		userId: string,
+		workspaceId: string,
+		obligationId: string,
+	): Promise<boolean> => {
+		const { membership } = await getAuthenticatedContext(userId, workspaceId);
+		if (!canManageFinancials({ userId, workspaceId, role: membership.role })) {
+			throw new Error("Forbidden: Cannot delete payment obligations.");
+		}
+		const existing = await paymentRepository.getObligationById(obligationId);
+		if (!existing || existing.workspaceId !== workspaceId) {
+			throw new Error("Payment obligation not found.");
+		}
+		return paymentRepository.deleteObligation(obligationId);
 	},
 	recordPayment: async (
 		userId: string,
@@ -667,5 +895,328 @@ export const dashboardService = {
 			userId,
 			hasFinancialAccess,
 		);
+	},
+};
+
+// --- CLIENT SERVICE ---
+const maskClientForMember = (client: Client): Client => ({
+	...client,
+	panNumber: "",
+	password: "",
+	email: null,
+	notes: null,
+});
+
+export const clientService = {
+	listClients: async (
+		userId: string,
+		workspaceId?: string,
+	): Promise<Client[]> => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+		const list = await clientRepository.listByWorkspace(workspace.id);
+		if (
+			canManageClients({
+				userId,
+				workspaceId: workspace.id,
+				role: membership.role,
+			})
+		) {
+			return list;
+		}
+		return list.map(maskClientForMember);
+	},
+
+	getClient: async (
+		userId: string,
+		workspaceId: string | undefined,
+		clientId: string,
+	): Promise<Client | null> => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+		const client = await clientRepository.getById(clientId);
+		if (!client || client.workspaceId !== workspace.id) {
+			return null;
+		}
+		if (
+			canManageClients({
+				userId,
+				workspaceId: workspace.id,
+				role: membership.role,
+			})
+		) {
+			return client;
+		}
+		return maskClientForMember(client);
+	},
+
+	createClient: async (
+		userId: string,
+		workspaceId: string | undefined,
+		data: {
+			name: string;
+			contactNumber: string;
+			panNumber: string;
+			password: string;
+			email?: string | null;
+			address?: string | null;
+			notes?: string | null;
+		},
+	): Promise<Client> => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+
+		if (
+			!canManageClients({
+				userId,
+				workspaceId: workspace.id,
+				role: membership.role,
+			})
+		) {
+			throw new Error("Forbidden: Only administrators can add client details.");
+		}
+
+		if (!data.name || !data.name.trim()) {
+			throw new Error("Client name is required.");
+		}
+		if (!data.contactNumber || !data.contactNumber.trim()) {
+			throw new Error("Contact number is required.");
+		}
+		if (!data.panNumber || !data.panNumber.trim()) {
+			throw new Error("PAN number is required.");
+		}
+		if (!data.password || !data.password.trim()) {
+			throw new Error("Password is required.");
+		}
+
+		return clientRepository.create({
+			workspaceId: workspace.id,
+			name: data.name.trim(),
+			contactNumber: data.contactNumber.trim(),
+			panNumber: data.panNumber.trim(),
+			password: data.password.trim(),
+			email: data.email?.trim() || null,
+			address: data.address?.trim() || null,
+			notes: data.notes?.trim() || null,
+			createdBy: userId,
+		});
+	},
+
+	updateClient: async (
+		userId: string,
+		workspaceId: string | undefined,
+		clientId: string,
+		data: Partial<{
+			name: string;
+			contactNumber: string;
+			panNumber: string;
+			password: string;
+			email: string | null;
+			address: string | null;
+			notes: string | null;
+		}>,
+	): Promise<Client> => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+
+		if (
+			!canManageClients({
+				userId,
+				workspaceId: workspace.id,
+				role: membership.role,
+			})
+		) {
+			throw new Error(
+				"Forbidden: Only administrators can update client details.",
+			);
+		}
+
+		const existing = await clientRepository.getById(clientId);
+		if (!existing || existing.workspaceId !== workspace.id) {
+			throw new Error("Client not found.");
+		}
+
+		const updated = await clientRepository.update(clientId, data);
+		if (!updated) {
+			throw new Error("Client not found.");
+		}
+
+		return updated;
+	},
+
+	deleteClient: async (
+		userId: string,
+		workspaceId: string | undefined,
+		clientId: string,
+	): Promise<boolean> => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+
+		if (
+			!canManageClients({
+				userId,
+				workspaceId: workspace.id,
+				role: membership.role,
+			})
+		) {
+			throw new Error(
+				"Forbidden: Only administrators can delete client details.",
+			);
+		}
+
+		const existing = await clientRepository.getById(clientId);
+		if (!existing || existing.workspaceId !== workspace.id) {
+			throw new Error("Client not found.");
+		}
+
+		return clientRepository.delete(clientId);
+	},
+};
+
+// --- ACTIVITY SERVICE ---
+export const activityService = {
+	listActivities: async (
+		userId: string,
+		workspaceId?: string,
+		filters?: { entityType?: string; clientId?: string },
+	): Promise<TaskActivity[]> => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+
+		const hasFinancialAccess = canViewFinancials({
+			userId,
+			workspaceId: workspace.id,
+			role: membership.role,
+		});
+
+		if (!hasFinancialAccess && filters?.entityType === "payment") {
+			return [];
+		}
+
+		return activityRepository.listByWorkspace(workspace.id, {
+			entityType: filters?.entityType,
+			clientId: filters?.clientId,
+			excludeEntityTypes: hasFinancialAccess ? [] : ["payment"],
+		});
+	},
+
+	createActivity: async (
+		userId: string,
+		workspaceId: string | undefined,
+		data: {
+			title: string;
+			category?: string | null;
+			notes?: string | null;
+			clientId?: string | null;
+			taskId?: string | null;
+		},
+	): Promise<TaskActivity> => {
+		const { workspace } = await getAuthenticatedContext(userId, workspaceId);
+
+		if (!data.title || !data.title.trim()) {
+			throw new Error("Activity title is required.");
+		}
+
+		if (data.clientId) {
+			const client = await clientRepository.getById(data.clientId);
+			if (!client || client.workspaceId !== workspace.id) {
+				throw new Error("Client not found.");
+			}
+		}
+
+		if (data.taskId) {
+			const task = await taskRepository.getById(workspace.id, data.taskId);
+			if (!task || task.workspaceId !== workspace.id) {
+				throw new Error("Task not found.");
+			}
+		}
+
+		return activityRepository.create({
+			workspaceId: workspace.id,
+			actorId: userId,
+			title: data.title.trim(),
+			category: data.category?.trim() || null,
+			notes: data.notes?.trim() || null,
+			clientId: data.clientId || null,
+			taskId: data.taskId || null,
+		});
+	},
+
+	toggleActivityComplete: async (
+		userId: string,
+		workspaceId: string | undefined,
+		activityId: string,
+		isCompleted: boolean,
+	): Promise<TaskActivity> => {
+		const { workspace } = await getAuthenticatedContext(userId, workspaceId);
+		const updated = await activityRepository.toggleComplete(
+			workspace.id,
+			activityId,
+			isCompleted,
+		);
+		if (!updated) {
+			throw new Error("Activity not found.");
+		}
+		return updated;
+	},
+
+	deleteActivity: async (
+		userId: string,
+		workspaceId: string | undefined,
+		activityId: string,
+	): Promise<boolean> => {
+		const { workspace } = await getAuthenticatedContext(userId, workspaceId);
+		return activityRepository.delete(workspace.id, activityId);
+	},
+
+	clearActivities: async (
+		userId: string,
+		workspaceId: string | undefined,
+	): Promise<number> => {
+		const { workspace } = await getAuthenticatedContext(userId, workspaceId);
+		return activityRepository.clearByWorkspace(workspace.id);
+	},
+};
+
+export const workspaceAdminService = {
+	exportBackup: async (userId: string, workspaceId: string | undefined) => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+		if (membership.role !== "owner" && membership.role !== "admin") {
+			throw new Error(
+				"Forbidden: Only workspace administrators can backup workspace data.",
+			);
+		}
+		return workspaceBackupRepository.exportByWorkspace(workspace.id);
+	},
+
+	resetWorkspaceData: async (
+		userId: string,
+		workspaceId: string | undefined,
+	) => {
+		const { workspace, membership } = await getAuthenticatedContext(
+			userId,
+			workspaceId,
+		);
+		if (membership.role !== "owner" && membership.role !== "admin") {
+			throw new Error(
+				"Forbidden: Only workspace administrators can reset workspace data.",
+			);
+		}
+		return workspaceBackupRepository.resetByWorkspace(workspace.id);
 	},
 };

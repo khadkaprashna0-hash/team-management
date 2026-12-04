@@ -1,9 +1,10 @@
 "use client";
 
 import {
+	Activity,
 	ArrowLeftRight,
-	Briefcase,
 	CheckSquare,
+	ContactRound,
 	CreditCard,
 	FolderKanban,
 	LayoutDashboard,
@@ -31,40 +32,37 @@ export const Sidebar = ({
 	onClose,
 }: SidebarProps) => {
 	const pathname = usePathname();
-	const { role, isMember, isAdmin } = useCurrentUser();
+	const { role, isMember, isAdmin, workspace } = useCurrentUser();
+	const appName = workspace?.appName || "TeamFlow";
+	const workspaceName = workspace?.name || "TeamFlow Studio";
+	const logoUrl = workspace?.logoUrl || null;
 
 	const adminNavigation = [
 		{ name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-		{ name: "Tasks", href: "/tasks", icon: CheckSquare },
-		{ name: "Kanban Board", href: "/tasks/board", icon: FolderKanban },
 		{
-			name: "Transfers",
-			href: "/tasks/transfers",
-			icon: ArrowLeftRight,
+			name: "Tasks",
+			href: "/tasks",
+			icon: CheckSquare,
 			badge: pendingTransfersCount > 0 ? pendingTransfersCount : null,
 		},
-		{ name: "Projects", href: "/projects", icon: Briefcase },
+		{ name: "Kanban Board", href: "/tasks/board", icon: FolderKanban },
+		{ name: "Client Details", href: "/clients", icon: ContactRound },
 		{ name: "Payments", href: "/payments", icon: CreditCard },
 		{ name: "Team Members", href: "/members", icon: Users },
-		{
-			name: "Notifications",
-			href: "/notifications",
-			icon: CheckSquare,
-			badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : null,
-		},
+		{ name: "Activities", href: "/activities", icon: Activity },
 		{ name: "Settings", href: "/settings", icon: Settings },
 	];
 
 	const memberNavigation = [
 		{ name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-		{ name: "My Tasks", href: "/tasks", icon: CheckSquare },
-		{ name: "My Projects", href: "/projects", icon: Briefcase },
 		{
-			name: "Notifications",
-			href: "/notifications",
+			name: "My Tasks",
+			href: "/tasks",
 			icon: CheckSquare,
-			badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : null,
+			badge: pendingTransfersCount > 0 ? pendingTransfersCount : null,
 		},
+		{ name: "Client Details", href: "/clients", icon: ContactRound },
+		{ name: "Activities", href: "/activities", icon: Activity },
 		{ name: "My Account", href: "/settings/account", icon: User },
 	];
 
@@ -79,12 +77,20 @@ export const Sidebar = ({
 		>
 			{/* Brand Header */}
 			<div className="flex h-16 items-center gap-3 border-b border-border px-6">
-				<div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm font-bold text-lg">
-					TF
+				<div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm font-bold text-lg overflow-hidden shrink-0">
+					{logoUrl ? (
+						<img
+							src={logoUrl}
+							alt={appName}
+							className="h-full w-full object-cover"
+						/>
+					) : (
+						appName.slice(0, 2).toUpperCase()
+					)}
 				</div>
-				<div>
-					<h2 className="text-base font-semibold tracking-tight text-foreground">
-						TeamFlow
+				<div className="min-w-0">
+					<h2 className="text-base font-semibold tracking-tight text-foreground truncate">
+						{appName}
 					</h2>
 					<p className="text-xs text-muted-foreground">
 						{isAdmin ? "Workspace Admin" : "Team Member"}
@@ -145,7 +151,7 @@ export const Sidebar = ({
 					<div className="flex items-center justify-between">
 						<div>
 							<p className="text-xs font-semibold text-foreground">
-								TeamFlow Studio
+								{workspaceName}
 							</p>
 							<p className="text-[11px] text-muted-foreground capitalize">
 								Role: {role}
@@ -160,22 +166,23 @@ export const Sidebar = ({
 					</div>
 				</div>
 
-				<button
-					type="button"
-					onClick={async () => {
-						const nextUser = isMember ? "usr-admin" : "usr-member";
-						await fetch("/api/auth/switch", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({ userId: nextUser }),
-						});
-						window.location.reload();
-					}}
-					className="w-full flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer border border-border/50"
-				>
-					<ArrowLeftRight className="h-3.5 w-3.5 text-primary" />
-					<span>Switch to {isMember ? "Admin" : "Member"}</span>
-				</button>
+				{isMember && (
+					<button
+						type="button"
+						onClick={async () => {
+							await fetch("/api/auth/switch", {
+								method: "POST",
+								headers: { "Content-Type": "application/json" },
+								body: JSON.stringify({ userId: "usr-admin" }),
+							});
+							window.location.reload();
+						}}
+						className="w-full flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer border border-border/50"
+					>
+						<ArrowLeftRight className="h-3.5 w-3.5 text-primary" />
+						<span>Switch to Admin</span>
+					</button>
+				)}
 			</div>
 		</aside>
 	);

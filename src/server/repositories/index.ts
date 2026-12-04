@@ -1,9 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import {
 	calculatePaymentSummary,
 	calculateSubtaskProgress,
 	canAcceptPayment,
 } from "@/lib/calculations";
 import type {
+	Client,
 	DashboardMetrics,
 	Notification,
 	PaymentObligation,
@@ -27,7 +30,7 @@ import type {
 export const SEED_USERS: UserProfile[] = [
 	{
 		id: "usr-admin",
-		email: "admin@teamflow.io",
+		email: "master@taxcare.com.np",
 		fullName: "Admin",
 		jobTitle: "System Administrator",
 		timezone: "Asia/Kathmandu",
@@ -79,140 +82,113 @@ class MemoryDataStore {
 		},
 	];
 	invitations: WorkspaceInvitation[] = [];
-	projects: Project[] = [
-		{
-			id: "proj-core-platform",
-			workspaceId: SEED_WORKSPACE.id,
-			name: "Enterprise Client Portal",
-			description:
-				"Core dashboard and workflow automation platform for client deliverables.",
-			status: "active",
-			managerId: "usr-admin",
-			memberIds: ["usr-member"],
-			startDate: new Date(Date.now() - 7 * 86400000).toISOString(),
-			dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
-			createdBy: "usr-admin",
-			createdAt: new Date(Date.now() - 7 * 86400000).toISOString(),
-			updatedAt: new Date(Date.now() - 7 * 86400000).toISOString(),
-		},
-	];
-	tasks: Task[] = [
-		{
-			id: "task-member-1",
-			referenceNum: 101,
-			workspaceId: SEED_WORKSPACE.id,
-			projectId: "proj-core-platform",
-			title: "Implement Role-Based Security & Middleware",
-			description:
-				"Configure server-side session authorization guards for Admin and Member accounts.",
-			status: "in_progress",
-			priority: "high",
-			boardPosition: 0,
-			assigneeId: "usr-member",
-			reviewerId: "usr-admin",
-			dueDate: new Date(Date.now() + 2 * 86400000).toISOString(),
-			createdBy: "usr-admin",
-			createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-			updatedAt: new Date().toISOString(),
-		},
-		{
-			id: "task-member-2",
-			referenceNum: 102,
-			workspaceId: SEED_WORKSPACE.id,
-			projectId: "proj-core-platform",
-			title: "Setup Data Models & Migrations",
-			description:
-				"Ensure user profiles and role enums are properly indexed in PostgreSQL.",
-			status: "done",
-			priority: "medium",
-			boardPosition: 0,
-			assigneeId: "usr-member",
-			reviewerId: "usr-admin",
-			dueDate: new Date(Date.now() - 1 * 86400000).toISOString(),
-			completedDate: new Date().toISOString(),
-			createdBy: "usr-admin",
-			createdAt: new Date(Date.now() - 5 * 86400000).toISOString(),
-			updatedAt: new Date().toISOString(),
-		},
-		{
-			id: "task-admin-1",
-			referenceNum: 103,
-			workspaceId: SEED_WORKSPACE.id,
-			projectId: "proj-core-platform",
-			title: "Quarterly Financial Audit & Invoicing",
-			description:
-				"Review financial obligations and reconcile payment milestones.",
-			status: "todo",
-			priority: "urgent",
-			boardPosition: 0,
-			assigneeId: "usr-admin",
-			reviewerId: "usr-admin",
-			dueDate: new Date(Date.now() + 5 * 86400000).toISOString(),
-			createdBy: "usr-admin",
-			createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-			updatedAt: new Date().toISOString(),
-		},
-	];
-	subtasks: Subtask[] = [
-		{
-			id: "sub-1",
-			taskId: "task-member-1",
-			title: "Verify route handlers return 403 for unauthorized requests",
-			isCompleted: true,
-			sortOrder: 0,
-			createdAt: new Date().toISOString(),
-			updatedAt: new Date().toISOString(),
-		},
-		{
-			id: "sub-2",
-			taskId: "task-member-1",
-			title: "Test Kanban drag and status updates for assigned tasks",
-			isCompleted: false,
-			sortOrder: 1,
-			createdAt: new Date().toISOString(),
-			updatedAt: new Date().toISOString(),
-		},
-	];
+	projects: Project[] = [];
+	tasks: Task[] = [];
+	subtasks: Subtask[] = [];
 	transfers: TaskTransfer[] = [];
 	comments: TaskComment[] = [];
 	activities: TaskActivity[] = [];
-	paymentObligations: PaymentObligation[] = [
-		{
-			id: "ob-seed-1",
-			workspaceId: SEED_WORKSPACE.id,
-			taskId: "task-admin-1",
-			payerName: "Acme Enterprises Ltd",
-			payeeName: "TeamFlow Studio",
-			agreedAmount: "250000.00",
-			currency: "NPR",
-			createdBy: "usr-admin",
-			dueDate: new Date(Date.now() + 10 * 86400000).toISOString(),
-			notes: "Quarterly milestone disbursement",
-			createdAt: new Date().toISOString(),
-			updatedAt: new Date().toISOString(),
-		},
-	];
-	paymentRecords: PaymentRecord[] = [
-		{
-			id: "rec-seed-1",
-			workspaceId: SEED_WORKSPACE.id,
-			obligationId: "ob-seed-1",
-			amount: "100000.00",
-			paymentMethod: "bank_transfer",
-			paymentDate: new Date().toISOString(),
-			transactionReference: "TXN-984210",
-			notes: "Initial 40% retainer received",
-			isReversed: false,
-			reversedAt: null,
-			reversalReason: null,
-			recordedBy: "usr-admin",
-			createdAt: new Date().toISOString(),
-		},
-	];
+	paymentObligations: PaymentObligation[] = [];
+	paymentRecords: PaymentRecord[] = [];
 	notifications: Notification[] = [];
+	clients: Client[] = [];
+
+	private getStoreFilePath(): string {
+		return path.join(process.cwd(), ".data", "teamflow-store.json");
+	}
+
+	private isPersistenceEnabled(): boolean {
+		return process.env.NODE_ENV !== "test" && !process.env.VITEST;
+	}
+
+	constructor() {
+		this.load();
+	}
+
+	load(): void {
+		if (!this.isPersistenceEnabled()) return;
+		try {
+			const filePath = this.getStoreFilePath();
+			if (!fs.existsSync(filePath)) return;
+			const raw = fs.readFileSync(filePath, "utf8");
+			if (!raw.trim()) return;
+			const parsed = JSON.parse(raw) as Partial<MemoryDataStore>;
+			if (Array.isArray(parsed.users) && parsed.users.length > 0) {
+				this.users = parsed.users;
+			}
+			if (Array.isArray(parsed.workspaces) && parsed.workspaces.length > 0) {
+				this.workspaces = parsed.workspaces;
+			}
+			if (Array.isArray(parsed.members) && parsed.members.length > 0) {
+				this.members = parsed.members;
+			}
+			if (Array.isArray(parsed.invitations)) {
+				this.invitations = parsed.invitations;
+			}
+			if (Array.isArray(parsed.projects)) this.projects = parsed.projects;
+			if (Array.isArray(parsed.tasks)) this.tasks = parsed.tasks;
+			if (Array.isArray(parsed.subtasks)) this.subtasks = parsed.subtasks;
+			if (Array.isArray(parsed.transfers)) this.transfers = parsed.transfers;
+			if (Array.isArray(parsed.comments)) this.comments = parsed.comments;
+			if (Array.isArray(parsed.activities)) this.activities = parsed.activities;
+			if (Array.isArray(parsed.paymentObligations)) {
+				this.paymentObligations = parsed.paymentObligations;
+			}
+			if (Array.isArray(parsed.paymentRecords)) {
+				this.paymentRecords = parsed.paymentRecords;
+			}
+			if (Array.isArray(parsed.notifications)) {
+				this.notifications = parsed.notifications;
+			}
+			if (Array.isArray(parsed.clients)) this.clients = parsed.clients;
+		} catch {
+			// Ignore corrupted or unreadable store file
+		}
+	}
+
+	save(): void {
+		if (!this.isPersistenceEnabled()) return;
+		try {
+			const filePath = this.getStoreFilePath();
+			const dir = path.dirname(filePath);
+			if (!fs.existsSync(dir)) {
+				fs.mkdirSync(dir, { recursive: true });
+			}
+			fs.writeFileSync(
+				filePath,
+				JSON.stringify(
+					{
+						users: this.users,
+						workspaces: this.workspaces,
+						members: this.members,
+						invitations: this.invitations,
+						projects: this.projects,
+						tasks: this.tasks,
+						subtasks: this.subtasks,
+						transfers: this.transfers,
+						comments: this.comments,
+						activities: this.activities,
+						paymentObligations: this.paymentObligations,
+						paymentRecords: this.paymentRecords,
+						notifications: this.notifications,
+						clients: this.clients,
+					},
+					null,
+					2,
+				),
+				"utf8",
+			);
+		} catch {
+			// Ignore write errors in read-only environments
+		}
+	}
 }
 
-const store = new MemoryDataStore();
+const globalForStore = globalThis as unknown as {
+	__teamflowStore?: MemoryDataStore;
+};
+const store = globalForStore.__teamflowStore ?? new MemoryDataStore();
+globalForStore.__teamflowStore = store;
 
 // --- WORKSPACE REPOSITORY ---
 export const workspaceRepository = {
@@ -237,6 +213,8 @@ export const workspaceRepository = {
 		const newWs: Workspace = {
 			id: `ws-${Date.now()}`,
 			name: data.name,
+			appName: "TeamFlow",
+			logoUrl: null,
 			slug: data.slug,
 			currency: data.currency || "NPR",
 			createdBy: data.createdBy,
@@ -254,19 +232,6 @@ export const workspaceRepository = {
 			updatedAt: new Date().toISOString(),
 		});
 		return newWs;
-	},
-	update: async (
-		id: string,
-		data: Partial<Pick<Workspace, "name" | "currency">>,
-	): Promise<Workspace | null> => {
-		const index = store.workspaces.findIndex((w) => w.id === id);
-		if (index === -1) return null;
-		store.workspaces[index] = {
-			...store.workspaces[index],
-			...data,
-			updatedAt: new Date().toISOString(),
-		};
-		return store.workspaces[index];
 	},
 	getMember: async (
 		workspaceId: string,
@@ -310,7 +275,29 @@ export const workspaceRepository = {
 			user: store.users.find((u) => u.id === data.userId),
 		};
 		store.members.push(newMember);
+		store.save();
 		return newMember;
+	},
+	update: async (
+		id: string,
+		data: {
+			name?: string;
+			appName?: string | null;
+			logoUrl?: string | null;
+			slug?: string;
+			currency?: string;
+		},
+	): Promise<Workspace | null> => {
+		const ws = store.workspaces.find((w) => w.id === id);
+		if (!ws) return null;
+		if (data.name !== undefined) ws.name = data.name;
+		if (data.appName !== undefined) ws.appName = data.appName;
+		if (data.logoUrl !== undefined) ws.logoUrl = data.logoUrl;
+		if (data.slug !== undefined) ws.slug = data.slug;
+		if (data.currency !== undefined) ws.currency = data.currency;
+		ws.updatedAt = new Date().toISOString();
+		store.save();
+		return ws;
 	},
 	updateMemberRole: async (
 		workspaceId: string,
@@ -323,7 +310,44 @@ export const workspaceRepository = {
 		if (!member) return null;
 		member.role = role;
 		member.updatedAt = new Date().toISOString();
+		store.save();
 		return member;
+	},
+	updateMemberDetails: async (
+		workspaceId: string,
+		targetUserId: string,
+		data: {
+			fullName?: string;
+			email?: string;
+			jobTitle?: string | null;
+			phoneNumber?: string | null;
+			role?: WorkspaceRole;
+		},
+	): Promise<WorkspaceMember | null> => {
+		const member = store.members.find(
+			(m) => m.workspaceId === workspaceId && m.userId === targetUserId,
+		);
+		if (!member) return null;
+
+		const user = store.users.find((u) => u.id === targetUserId);
+		if (user) {
+			if (data.fullName !== undefined) user.fullName = data.fullName;
+			if (data.email !== undefined) user.email = data.email;
+			if (data.jobTitle !== undefined) user.jobTitle = data.jobTitle;
+			if (data.phoneNumber !== undefined) user.phoneNumber = data.phoneNumber;
+			user.updatedAt = new Date().toISOString();
+		}
+
+		if (data.role !== undefined) {
+			member.role = data.role;
+		}
+		member.updatedAt = new Date().toISOString();
+		store.save();
+
+		return {
+			...member,
+			user: user || undefined,
+		};
 	},
 	removeMember: async (
 		workspaceId: string,
@@ -333,7 +357,9 @@ export const workspaceRepository = {
 		store.members = store.members.filter(
 			(m) => !(m.workspaceId === workspaceId && m.userId === userId),
 		);
-		return store.members.length < initialLength;
+		const removed = store.members.length < initialLength;
+		if (removed) store.save();
+		return removed;
 	},
 };
 
@@ -347,6 +373,31 @@ export const userRepository = {
 			store.users.find((u) => u.email.toLowerCase() === email.toLowerCase()) ||
 			null
 		);
+	},
+	recordPresence: async (
+		userId: string,
+		action: "heartbeat" | "login" | "logout",
+	): Promise<UserProfile | null> => {
+		const user = store.users.find((u) => u.id === userId);
+		if (!user) return null;
+		const now = new Date().toISOString();
+		if (action === "login") {
+			user.isOnline = true;
+			user.lastLoginAt = now;
+			user.lastActiveAt = now;
+		} else if (action === "heartbeat") {
+			user.isOnline = true;
+			user.lastActiveAt = now;
+			if (!user.lastLoginAt) {
+				user.lastLoginAt = now;
+			}
+		} else if (action === "logout") {
+			user.isOnline = false;
+			user.lastLogoutAt = now;
+		}
+		user.updatedAt = now;
+		store.save();
+		return user;
 	},
 	upsertProfile: async (data: {
 		id: string;
@@ -379,6 +430,7 @@ export const userRepository = {
 			updatedAt: new Date().toISOString(),
 		};
 		store.users.push(newUser);
+		store.save();
 		return newUser;
 	},
 };
@@ -430,6 +482,7 @@ export const projectRepository = {
 			updatedAt: new Date().toISOString(),
 		};
 		store.projects.push(newProj);
+		store.save();
 		return populateProject(newProj);
 	},
 	update: async (
@@ -546,6 +599,7 @@ export const taskRepository = {
 	create: async (data: {
 		workspaceId: string;
 		projectId?: string | null;
+		clientName?: string | null;
 		title: string;
 		description?: string | null;
 		status?: TaskStatus;
@@ -561,10 +615,11 @@ export const taskRepository = {
 			.reduce((max, t) => Math.max(max, t.referenceNum), 100);
 
 		const newTask: Task = {
-			id: `task-${Date.now()}`,
+			id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
 			referenceNum: highestRef + 1,
 			workspaceId: data.workspaceId,
 			projectId: data.projectId || null,
+			clientName: data.clientName || null,
 			title: data.title,
 			description: data.description || null,
 			status: data.status || "backlog",
@@ -595,6 +650,7 @@ export const taskRepository = {
 			createdAt: new Date().toISOString(),
 		});
 
+		store.save();
 		return populateTask(newTask);
 	},
 	update: async (
@@ -636,6 +692,7 @@ export const taskRepository = {
 		task.boardPosition = newPosition;
 		task.completedDate = status === "done" ? new Date().toISOString() : null;
 		task.updatedAt = new Date().toISOString();
+		store.save();
 		return populateTask(task);
 	},
 	delete: async (workspaceId: string, taskId: string): Promise<boolean> => {
@@ -647,6 +704,20 @@ export const taskRepository = {
 		store.subtasks = store.subtasks.filter((s) => s.taskId !== taskId);
 		store.transfers = store.transfers.filter((tr) => tr.taskId !== taskId);
 		store.comments = store.comments.filter((c) => c.taskId !== taskId);
+		const removedObligationIds = new Set(
+			store.paymentObligations
+				.filter((o) => o.taskId === taskId)
+				.map((o) => o.id),
+		);
+		store.paymentObligations = store.paymentObligations.filter(
+			(o) => o.taskId !== taskId,
+		);
+		if (removedObligationIds.size > 0) {
+			store.paymentRecords = store.paymentRecords.filter(
+				(r) => !removedObligationIds.has(r.obligationId),
+			);
+		}
+		store.save();
 		return true;
 	},
 	createSubtask: async (
@@ -664,6 +735,7 @@ export const taskRepository = {
 			updatedAt: new Date().toISOString(),
 		};
 		store.subtasks.push(newSub);
+		store.save();
 		return newSub;
 	},
 	toggleSubtask: async (
@@ -679,6 +751,7 @@ export const taskRepository = {
 	deleteSubtask: async (subtaskId: string): Promise<boolean> => {
 		const len = store.subtasks.length;
 		store.subtasks = store.subtasks.filter((s) => s.id !== subtaskId);
+		store.save();
 		return store.subtasks.length < len;
 	},
 	listComments: async (taskId: string): Promise<TaskComment[]> => {
@@ -710,6 +783,7 @@ export const taskRepository = {
 			user: store.users.find((u) => u.id === userId),
 		};
 		store.comments.push(newComment);
+		store.save();
 		return newComment;
 	},
 	listActivity: async (
@@ -966,7 +1040,12 @@ export const paymentRepository = {
 				records,
 				o.dueDate,
 			);
-			const task = store.tasks.find((t) => t.id === o.taskId);
+			const task = o.taskId
+				? store.tasks.find((t) => t.id === o.taskId)
+				: null;
+			const project = task?.projectId
+				? store.projects.find((p) => p.id === task.projectId)
+				: null;
 			return {
 				...o,
 				...summary,
@@ -974,7 +1053,8 @@ export const paymentRepository = {
 					...r,
 					recorder: store.users.find((u) => u.id === r.recordedBy),
 				})),
-				taskTitle: task?.title || "Task",
+				taskTitle: task?.title || o.payerName || "Client Retainer",
+				projectName: project?.name || task?.title || null,
 			};
 		});
 	},
@@ -985,7 +1065,10 @@ export const paymentRepository = {
 		if (!o) return null;
 		const records = store.paymentRecords.filter((r) => r.obligationId === o.id);
 		const summary = calculatePaymentSummary(o.agreedAmount, records, o.dueDate);
-		const task = store.tasks.find((t) => t.id === o.taskId);
+		const task = o.taskId ? store.tasks.find((t) => t.id === o.taskId) : null;
+		const project = task?.projectId
+			? store.projects.find((p) => p.id === task.projectId)
+			: null;
 		return {
 			...o,
 			...summary,
@@ -993,12 +1076,14 @@ export const paymentRepository = {
 				...r,
 				recorder: store.users.find((u) => u.id === r.recordedBy),
 			})),
-			taskTitle: task?.title || "Task",
+			taskTitle: task?.title || o.payerName || "Client Retainer",
+			projectName: project?.name || task?.title || null,
 		};
 	},
 	createObligation: async (data: {
 		workspaceId: string;
-		taskId: string;
+		taskId?: string | null;
+		clientId?: string | null;
 		payerName: string;
 		payeeName: string;
 		agreedAmount: string;
@@ -1008,9 +1093,10 @@ export const paymentRepository = {
 		createdBy: string;
 	}): Promise<PaymentObligation> => {
 		const newObligation: PaymentObligation = {
-			id: `po-${Date.now()}`,
+			id: `po-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
 			workspaceId: data.workspaceId,
-			taskId: data.taskId,
+			taskId: data.taskId || null,
+			clientId: data.clientId || null,
 			payerName: data.payerName,
 			payeeName: data.payeeName,
 			agreedAmount: data.agreedAmount,
@@ -1024,9 +1110,10 @@ export const paymentRepository = {
 		store.paymentObligations.push(newObligation);
 
 		store.activities.push({
-			id: `act-${Date.now()}`,
+			id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
 			workspaceId: data.workspaceId,
-			taskId: data.taskId,
+			taskId: data.taskId || null,
+			clientId: data.clientId || null,
 			actorId: data.createdBy,
 			entityType: "payment",
 			entityId: newObligation.id,
@@ -1035,7 +1122,63 @@ export const paymentRepository = {
 			createdAt: new Date().toISOString(),
 		});
 
+		store.save();
 		return newObligation;
+	},
+	updateObligation: async (
+		obligationId: string,
+		data: Partial<{
+			payerName: string;
+			payeeName: string;
+			agreedAmount: string;
+			dueDate: string | null;
+			notes: string | null;
+		}>,
+	): Promise<PaymentObligation | null> => {
+		const idx = store.paymentObligations.findIndex(
+			(o) => o.id === obligationId,
+		);
+		if (idx === -1) return null;
+
+		const current = store.paymentObligations[idx];
+		if (data.agreedAmount !== undefined) {
+			const records = store.paymentRecords.filter(
+				(r) => r.obligationId === obligationId,
+			);
+			const summary = calculatePaymentSummary(
+				data.agreedAmount,
+				records,
+				data.dueDate !== undefined ? data.dueDate : current.dueDate,
+			);
+			if (Number(data.agreedAmount) < Number(summary.totalPaid)) {
+				throw new Error(
+					"Agreed amount cannot be less than the total already settled.",
+				);
+			}
+		}
+
+		store.paymentObligations[idx] = {
+			...current,
+			...data,
+			updatedAt: new Date().toISOString(),
+		};
+		store.save();
+		return store.paymentObligations[idx];
+	},
+	deleteObligation: async (obligationId: string): Promise<boolean> => {
+		const existing = store.paymentObligations.find(
+			(o) => o.id === obligationId,
+		);
+		if (!existing) return false;
+
+		store.paymentObligations = store.paymentObligations.filter(
+			(o) => o.id !== obligationId,
+		);
+		store.paymentRecords = store.paymentRecords.filter(
+			(r) => r.obligationId !== obligationId,
+		);
+		store.save();
+		return true;
 	},
 	recordPayment: async (data: {
 		workspaceId: string;
@@ -1065,7 +1208,7 @@ export const paymentRepository = {
 		}
 
 		const newRecord: PaymentRecord = {
-			id: `pr-${Date.now()}`,
+			id: `pr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
 			workspaceId: data.workspaceId,
 			obligationId: data.obligationId,
 			amount: data.amount,
@@ -1084,9 +1227,10 @@ export const paymentRepository = {
 		store.paymentRecords.push(newRecord);
 
 		store.activities.push({
-			id: `act-${Date.now()}`,
+			id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
 			workspaceId: data.workspaceId,
-			taskId: obligation.taskId,
+			taskId: obligation.taskId || null,
+			clientId: obligation.clientId || null,
 			actorId: data.recordedBy,
 			entityType: "payment",
 			entityId: newRecord.id,
@@ -1095,6 +1239,7 @@ export const paymentRepository = {
 			createdAt: new Date().toISOString(),
 		});
 
+		store.save();
 		return newRecord;
 	},
 	reversePayment: async (
@@ -1127,6 +1272,7 @@ export const paymentRepository = {
 			createdAt: new Date().toISOString(),
 		});
 
+		store.save();
 		return record;
 	},
 };
@@ -1249,5 +1395,403 @@ export const dashboardRepository = {
 			pendingTransfersCount,
 			financialSummary,
 		};
+	},
+};
+
+// --- CLIENT REPOSITORY ---
+const countClientActivities = (clientId: string) =>
+	store.activities.filter(
+		(a) =>
+			a.clientId === clientId ||
+			(a.entityType === "client" && a.entityId === clientId),
+	).length;
+
+export const clientRepository = {
+	listByWorkspace: async (workspaceId: string): Promise<Client[]> => {
+		return store.clients
+			.filter((c) => c.workspaceId === workspaceId)
+			.map((c) => ({
+				...c,
+				creator: store.users.find((u) => u.id === c.createdBy) || null,
+				activityCount: countClientActivities(c.id),
+			}))
+			.sort(
+				(a, b) =>
+					new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+			);
+	},
+
+	getById: async (id: string): Promise<Client | null> => {
+		const client = store.clients.find((c) => c.id === id);
+		if (!client) return null;
+		return {
+			...client,
+			creator: store.users.find((u) => u.id === client.createdBy) || null,
+			activityCount: countClientActivities(client.id),
+		};
+	},
+
+	create: async (data: {
+		workspaceId: string;
+		name: string;
+		contactNumber: string;
+		panNumber: string;
+		password: string;
+		email?: string | null;
+		address?: string | null;
+		notes?: string | null;
+		createdBy: string;
+	}): Promise<Client> => {
+		const newClient: Client = {
+			id: `client-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+			workspaceId: data.workspaceId,
+			name: data.name,
+			contactNumber: data.contactNumber,
+			panNumber: data.panNumber,
+			password: data.password,
+			email: data.email || null,
+			address: data.address || null,
+			notes: data.notes || null,
+			createdBy: data.createdBy,
+			createdAt: new Date().toISOString(),
+			updatedAt: new Date().toISOString(),
+		};
+		store.clients.unshift(newClient);
+		store.activities.push({
+			id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+			workspaceId: data.workspaceId,
+			taskId: null,
+			clientId: newClient.id,
+			actorId: data.createdBy,
+			entityType: "client",
+			entityId: newClient.id,
+			action: "created_client",
+			metadata: { name: newClient.name, panNumber: newClient.panNumber },
+			createdAt: new Date().toISOString(),
+		});
+		store.save();
+		return {
+			...newClient,
+			creator: store.users.find((u) => u.id === newClient.createdBy) || null,
+			activityCount: countClientActivities(newClient.id),
+		};
+	},
+
+	update: async (
+		id: string,
+		data: Partial<{
+			name: string;
+			contactNumber: string;
+			panNumber: string;
+			password: string;
+			email: string | null;
+			address: string | null;
+			notes: string | null;
+		}>,
+	): Promise<Client | null> => {
+		const idx = store.clients.findIndex((c) => c.id === id);
+		if (idx === -1) return null;
+		store.clients[idx] = {
+			...store.clients[idx],
+			...data,
+			updatedAt: new Date().toISOString(),
+		};
+		store.save();
+		return {
+			...store.clients[idx],
+			creator:
+				store.users.find((u) => u.id === store.clients[idx].createdBy) || null,
+		};
+	},
+
+	delete: async (id: string): Promise<boolean> => {
+		const prevCount = store.clients.length;
+		store.clients = store.clients.filter((c) => c.id !== id);
+		store.save();
+		return store.clients.length < prevCount;
+	},
+};
+
+// --- ACTIVITY REPOSITORY ---
+export const activityRepository = {
+	listByWorkspace: async (
+		workspaceId: string,
+		options?: {
+			entityType?: string;
+			clientId?: string;
+			excludeEntityTypes?: string[];
+		},
+	): Promise<TaskActivity[]> => {
+		const workspaceClients = store.clients.filter(
+			(c) => c.workspaceId === workspaceId,
+		);
+		if (workspaceClients.length > 0) {
+			const legacyAllClients = store.activities.filter(
+				(a) =>
+					a.workspaceId === workspaceId &&
+					a.action === "custom_activity" &&
+					!a.clientId &&
+					String(a.metadata?.title || "")
+						.trim()
+						.toLowerCase() === "all clients",
+			);
+			if (legacyAllClients.length > 0) {
+				const legacyIds = new Set(legacyAllClients.map((a) => a.id));
+				const expanded: TaskActivity[] = [];
+				for (const orig of legacyAllClients) {
+					for (const client of workspaceClients) {
+						const expandedId = `${orig.id}-${client.id}`;
+						expanded.push({
+							...orig,
+							id: expandedId,
+							entityId: expandedId,
+							clientId: client.id,
+							metadata: {
+								...(orig.metadata ?? {}),
+								title: client.name,
+							},
+						});
+					}
+				}
+				store.activities = [
+					...store.activities.filter((a) => !legacyIds.has(a.id)),
+					...expanded,
+				];
+				store.save();
+			}
+		}
+
+		let list = store.activities.filter((a) => a.workspaceId === workspaceId);
+
+		if (options?.entityType && options.entityType !== "all") {
+			list = list.filter((a) => a.entityType === options.entityType);
+		}
+		if (options?.clientId && options.clientId !== "all") {
+			list = list.filter(
+				(a) =>
+					a.clientId === options.clientId ||
+					(a.entityType === "client" && a.entityId === options.clientId),
+			);
+		}
+		if (options?.excludeEntityTypes?.length) {
+			list = list.filter(
+				(a) => !options.excludeEntityTypes?.includes(a.entityType),
+			);
+		}
+
+		return list
+			.map((a) => {
+				const linkedTask = a.taskId
+					? store.tasks.find((t) => t.id === a.taskId)
+					: null;
+				const resolvedClientId =
+					a.clientId || (a.entityType === "client" ? a.entityId : null);
+				const linkedClient = resolvedClientId
+					? store.clients.find((c) => c.id === resolvedClientId)
+					: null;
+				return {
+					...a,
+					clientId: resolvedClientId,
+					actor: store.users.find((u) => u.id === a.actorId),
+					task: linkedTask
+						? {
+								id: linkedTask.id,
+								referenceNum: linkedTask.referenceNum,
+								title: linkedTask.title,
+							}
+						: null,
+					client: linkedClient
+						? {
+								id: linkedClient.id,
+								name: linkedClient.name,
+								panNumber: linkedClient.panNumber,
+							}
+						: null,
+				};
+			})
+			.sort(
+				(a, b) =>
+					new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+			);
+	},
+
+	create: async (data: {
+		workspaceId: string;
+		actorId: string;
+		title: string;
+		category?: string | null;
+		notes?: string | null;
+		clientId?: string | null;
+		taskId?: string | null;
+	}): Promise<TaskActivity> => {
+		const id = `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+		const newActivity: TaskActivity = {
+			id,
+			workspaceId: data.workspaceId,
+			taskId: data.taskId || null,
+			clientId: data.clientId || null,
+			actorId: data.actorId,
+			entityType: data.clientId ? "client" : "custom",
+			entityId: data.clientId || data.taskId || id,
+			action: "custom_activity",
+			metadata: {
+				title: data.title,
+				category: data.category || null,
+				notes: data.notes || null,
+				isCompleted: true,
+			},
+			createdAt: new Date().toISOString(),
+		};
+		store.activities.push(newActivity);
+		store.save();
+
+		const linkedTask = newActivity.taskId
+			? store.tasks.find((t) => t.id === newActivity.taskId)
+			: null;
+		const linkedClient = newActivity.clientId
+			? store.clients.find((c) => c.id === newActivity.clientId)
+			: null;
+
+		return {
+			...newActivity,
+			actor: store.users.find((u) => u.id === newActivity.actorId),
+			task: linkedTask
+				? {
+						id: linkedTask.id,
+						referenceNum: linkedTask.referenceNum,
+						title: linkedTask.title,
+					}
+				: null,
+			client: linkedClient
+				? {
+						id: linkedClient.id,
+						name: linkedClient.name,
+						panNumber: linkedClient.panNumber,
+					}
+				: null,
+		};
+	},
+
+	toggleComplete: async (
+		workspaceId: string,
+		activityId: string,
+		isCompleted: boolean,
+	): Promise<TaskActivity | null> => {
+		const activity = store.activities.find(
+			(a) => a.workspaceId === workspaceId && a.id === activityId,
+		);
+		if (!activity) return null;
+		activity.metadata = {
+			...(activity.metadata ?? {}),
+			isCompleted,
+		};
+		store.save();
+		return activity;
+	},
+
+	delete: async (workspaceId: string, activityId: string): Promise<boolean> => {
+		const prevLen = store.activities.length;
+		store.activities = store.activities.filter(
+			(a) => !(a.workspaceId === workspaceId && a.id === activityId),
+		);
+		const removed = store.activities.length < prevLen;
+		if (removed) store.save();
+		return removed;
+	},
+
+	clearByWorkspace: async (workspaceId: string): Promise<number> => {
+		const prevLen = store.activities.length;
+		store.activities = store.activities.filter(
+			(a) => a.workspaceId !== workspaceId,
+		);
+		const removedCount = prevLen - store.activities.length;
+		if (removedCount > 0) store.save();
+		return removedCount;
+	},
+};
+
+export const workspaceBackupRepository = {
+	exportByWorkspace: async (workspaceId: string) => {
+		const workspace = store.workspaces.find((w) => w.id === workspaceId) || null;
+		const tasks = store.tasks.filter((t) => t.workspaceId === workspaceId);
+		const taskIds = new Set(tasks.map((t) => t.id));
+		const obligations = store.paymentObligations.filter(
+			(o) => o.workspaceId === workspaceId,
+		);
+		const obligationIds = new Set(obligations.map((o) => o.id));
+
+		return {
+			exportedAt: new Date().toISOString(),
+			workspace,
+			clients: store.clients.filter((c) => c.workspaceId === workspaceId),
+			projects: store.projects.filter((p) => p.workspaceId === workspaceId),
+			tasks,
+			subtasks: store.subtasks.filter((s) => taskIds.has(s.taskId)),
+			transfers: store.transfers.filter((tr) => tr.workspaceId === workspaceId),
+			comments: store.comments.filter((cm) => taskIds.has(cm.taskId)),
+			activities: store.activities.filter((a) => a.workspaceId === workspaceId),
+			paymentObligations: obligations,
+			paymentRecords: store.paymentRecords.filter((r) =>
+				obligationIds.has(r.obligationId),
+			),
+			notifications: store.notifications.filter(
+				(n) => n.workspaceId === workspaceId,
+			),
+			invitations: store.invitations.filter(
+				(inv) => inv.workspaceId === workspaceId,
+			),
+		};
+	},
+
+	resetByWorkspace: async (workspaceId: string) => {
+		const taskIdsToRemove = new Set(
+			store.tasks
+				.filter((t) => t.workspaceId === workspaceId)
+				.map((t) => t.id),
+		);
+		const obligationIdsToRemove = new Set(
+			store.paymentObligations
+				.filter((o) => o.workspaceId === workspaceId)
+				.map((o) => o.id),
+		);
+
+		const removed = {
+			clients: store.clients.filter((c) => c.workspaceId === workspaceId).length,
+			projects: store.projects.filter((p) => p.workspaceId === workspaceId).length,
+			tasks: taskIdsToRemove.size,
+			activities: store.activities.filter((a) => a.workspaceId === workspaceId).length,
+			paymentObligations: obligationIdsToRemove.size,
+		};
+
+		store.clients = store.clients.filter((c) => c.workspaceId !== workspaceId);
+		store.projects = store.projects.filter((p) => p.workspaceId !== workspaceId);
+		store.tasks = store.tasks.filter((t) => t.workspaceId !== workspaceId);
+		store.subtasks = store.subtasks.filter(
+			(s) => !taskIdsToRemove.has(s.taskId),
+		);
+		store.transfers = store.transfers.filter(
+			(tr) => tr.workspaceId !== workspaceId,
+		);
+		store.comments = store.comments.filter(
+			(cm) => !taskIdsToRemove.has(cm.taskId),
+		);
+		store.activities = store.activities.filter(
+			(a) => a.workspaceId !== workspaceId,
+		);
+		store.paymentObligations = store.paymentObligations.filter(
+			(o) => o.workspaceId !== workspaceId,
+		);
+		store.paymentRecords = store.paymentRecords.filter(
+			(r) => !obligationIdsToRemove.has(r.obligationId),
+		);
+		store.notifications = store.notifications.filter(
+			(n) => n.workspaceId !== workspaceId,
+		);
+		store.invitations = store.invitations.filter(
+			(inv) => inv.workspaceId !== workspaceId,
+		);
+
+		store.save();
+		return removed;
 	},
 };

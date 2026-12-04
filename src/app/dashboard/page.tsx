@@ -1,11 +1,10 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
 	AlertTriangle,
 	ArrowLeftRight,
 	ArrowUpRight,
-	Briefcase,
 	CheckCircle2,
 	Clock,
 	CreditCard,
@@ -13,19 +12,9 @@ import {
 	Plus,
 } from "lucide-react";
 import Link from "next/link";
-import {
-	Bar,
-	BarChart,
-	Cell,
-	ResponsiveContainer,
-	Tooltip,
-	XAxis,
-	YAxis,
-} from "recharts";
-import { toast } from "sonner";
+import { useState } from "react";
 import { TeamMemberDashboard } from "@/components/dashboard/team-member-dashboard";
 import { AppShell } from "@/components/layout/app-shell";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -34,15 +23,29 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/calculations";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import type { DashboardMetrics, Project, Task, TaskTransfer } from "@/types";
+import type {
+	DashboardMetrics,
+	PaymentObligationWithSummary,
+	TaskTransfer,
+} from "@/types";
 
 export default function DashboardPage() {
-	const queryClient = useQueryClient();
 	const currentUser = useCurrentUser();
 	const { isMember } = currentUser;
+	const [breakdownModal, setBreakdownModal] = useState<
+		"total" | "received" | "remaining" | null
+	>(null);
 
 	// Fetch dashboard metrics
 	const { data: metrics, isLoading: metricsLoading } =
@@ -55,26 +58,6 @@ export default function DashboardPage() {
 			},
 		});
 
-	// Fetch tasks for "My Tasks"
-	const { data: tasks, isLoading: _tasksLoading } = useQuery<Task[]>({
-		queryKey: ["tasks"],
-		queryFn: async () => {
-			const res = await fetch("/api/tasks");
-			if (!res.ok) throw new Error("Failed to load tasks");
-			return res.json();
-		},
-	});
-
-	// Fetch projects
-	const { data: projects, isLoading: projectsLoading } = useQuery<Project[]>({
-		queryKey: ["projects"],
-		queryFn: async () => {
-			const res = await fetch("/api/projects");
-			if (!res.ok) throw new Error("Failed to load projects");
-			return res.json();
-		},
-	});
-
 	// Fetch transfers
 	const { data: transfers } = useQuery<TaskTransfer[]>({
 		queryKey: ["transfers"],
@@ -85,83 +68,21 @@ export default function DashboardPage() {
 		},
 	});
 
-	// Transfer action mutation
-	const transferMutation = useMutation({
-		mutationFn: async ({
-			id,
-			action,
-		}: {
-			id: string;
-			action: "accept" | "reject";
-		}) => {
-			const res = await fetch(`/api/transfers/${id}/respond`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ action }),
-			});
-			if (!res.ok) {
-				const err = await res.json();
-				throw new Error(err.error || "Failed to respond");
-			}
+	// Fetch payment obligations for Total Amount breakdown modal
+	const { data: obligations, isLoading: obligationsLoading } = useQuery<
+		PaymentObligationWithSummary[]
+	>({
+		queryKey: ["payment-obligations"],
+		queryFn: async () => {
+			const res = await fetch("/api/payments/obligations");
+			if (!res.ok) throw new Error("Failed to load payment obligations");
 			return res.json();
 		},
-		onSuccess: (_, vars) => {
-			toast.success(
-				vars.action === "accept"
-					? "Task transfer accepted!"
-					: "Task transfer rejected.",
-			);
-			queryClient.invalidateQueries({ queryKey: ["transfers"] });
-			queryClient.invalidateQueries({ queryKey: ["tasks"] });
-			queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
-		},
-		onError: (err: Error) => {
-			toast.error(err.message);
-		},
+		enabled: !isMember,
 	});
 
 	const pendingIncomingTransfers =
 		transfers?.filter((t) => t.status === "pending") || [];
-	const _myTasks =
-		tasks?.filter((t) => t.assigneeId === "usr-admin" || !t.assigneeId) || [];
-	const upcomingTasks =
-		tasks
-			?.filter((t) => t.dueDate && t.status !== "done")
-			.sort(
-				(a, b) =>
-					new Date(a.dueDate || 0).getTime() -
-					new Date(b.dueDate || 0).getTime(),
-			)
-			.slice(0, 4) || [];
-
-	// Chart distribution data
-	const statusDistribution = [
-		{
-			name: "Backlog",
-			count: tasks?.filter((t) => t.status === "backlog").length || 0,
-			color: "#94a3b8",
-		},
-		{
-			name: "Todo",
-			count: tasks?.filter((t) => t.status === "todo").length || 0,
-			color: "#38bdf8",
-		},
-		{
-			name: "In Progress",
-			count: tasks?.filter((t) => t.status === "in_progress").length || 0,
-			color: "#0284c7",
-		},
-		{
-			name: "In Review",
-			count: tasks?.filter((t) => t.status === "in_review").length || 0,
-			color: "#f59e0b",
-		},
-		{
-			name: "Done",
-			count: tasks?.filter((t) => t.status === "done").length || 0,
-			color: "#10b981",
-		},
-	];
 
 	if (isMember) {
 		return (
@@ -334,322 +255,199 @@ export default function DashboardPage() {
 							</div>
 						</CardHeader>
 						<CardContent className="p-6 pt-0">
-							<div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-								<div className="rounded-lg border border-border bg-card p-3.5">
-									<p className="text-xs text-muted-foreground">Total Agreed</p>
+							<div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+								<button
+									type="button"
+									onClick={() => setBreakdownModal("total")}
+									className="rounded-lg border border-border bg-card p-3.5 text-left transition-all hover:border-primary/50 hover:shadow-xs cursor-pointer group"
+								>
+									<div className="flex items-center justify-between">
+										<p className="text-xs text-muted-foreground group-hover:text-primary transition-colors">
+											Total Amount
+										</p>
+										<ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors" />
+									</div>
 									<p className="text-lg font-bold text-foreground mt-0.5">
 										{formatCurrency(
 											metrics.financialSummary.totalAgreed,
 											metrics.financialSummary.currency,
 										)}
 									</p>
-								</div>
-								<div className="rounded-lg border border-border bg-card p-3.5">
-									<p className="text-xs text-muted-foreground">
-										Settled Payments
-									</p>
+								</button>
+								<button
+									type="button"
+									onClick={() => setBreakdownModal("received")}
+									className="rounded-lg border border-border bg-card p-3.5 text-left transition-all hover:border-emerald-500/50 hover:shadow-xs cursor-pointer group"
+								>
+									<div className="flex items-center justify-between">
+										<p className="text-xs text-muted-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+											Received Amount
+										</p>
+										<ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
+									</div>
 									<p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
 										{formatCurrency(
 											metrics.financialSummary.totalPaid,
 											metrics.financialSummary.currency,
 										)}
 									</p>
-								</div>
-								<div className="rounded-lg border border-border bg-card p-3.5">
-									<p className="text-xs text-muted-foreground">
-										Outstanding Balance
-									</p>
+								</button>
+								<button
+									type="button"
+									onClick={() => setBreakdownModal("remaining")}
+									className="rounded-lg border border-border bg-card p-3.5 text-left transition-all hover:border-sky-500/50 hover:shadow-xs cursor-pointer group"
+								>
+									<div className="flex items-center justify-between">
+										<p className="text-xs text-muted-foreground group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+											Remaining Amount
+										</p>
+										<ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors" />
+									</div>
 									<p className="text-lg font-bold text-sky-600 dark:text-sky-400 mt-0.5">
 										{formatCurrency(
 											metrics.financialSummary.outstanding,
 											metrics.financialSummary.currency,
 										)}
 									</p>
-								</div>
-								<div className="rounded-lg border border-border bg-card p-3.5">
-									<p className="text-xs text-muted-foreground">
-										Overdue Amount
-									</p>
-									<p className="text-lg font-bold text-destructive mt-0.5">
-										{formatCurrency(
-											metrics.financialSummary.overdue,
-											metrics.financialSummary.currency,
-										)}
-									</p>
-								</div>
+								</button>
 							</div>
 						</CardContent>
 					</Card>
 				)}
 
-				{/* Two-column layout: Pending Transfers & Upcoming Tasks */}
-				<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-					{/* Pending Handover Requests */}
-					<Card>
-						<CardHeader className="flex flex-row items-center justify-between pb-3">
-							<div>
-								<CardTitle className="text-base flex items-center gap-2">
-									<ArrowLeftRight className="h-4 w-4 text-primary" />
-									Pending Handover Requests
-								</CardTitle>
-								<CardDescription className="text-xs">
-									Tasks waiting for review or recipient acceptance
-								</CardDescription>
-							</div>
-							<Badge variant="outline" className="text-xs">
-								{pendingIncomingTransfers.length} pending
-							</Badge>
-						</CardHeader>
-						<CardContent className="space-y-3 pt-0">
-							{pendingIncomingTransfers.length === 0 ? (
+				{/* Financial Breakdown Modal (Total / Received / Remaining) */}
+				<Dialog
+					open={breakdownModal !== null}
+					onOpenChange={(open) => {
+						if (!open) setBreakdownModal(null);
+					}}
+				>
+					<DialogContent className="max-w-2xl">
+						<DialogHeader>
+							<DialogTitle className="flex items-center gap-2">
+								<CreditCard className="h-5 w-5 text-primary" />
+								{breakdownModal === "received"
+									? "Received Amount Breakdown"
+									: breakdownModal === "remaining"
+										? "Remaining Amount Breakdown"
+										: "Total Amount Breakdown"}
+							</DialogTitle>
+							<DialogDescription>
+								{breakdownModal === "received"
+									? "Client names and received payments across all obligations."
+									: breakdownModal === "remaining"
+										? "Client names and remaining balances across all obligations."
+										: "Client names, projects, and fixed agreed amounts across all obligations."}
+							</DialogDescription>
+						</DialogHeader>
+
+						<div className="max-h-[60vh] overflow-y-auto py-2">
+							{obligationsLoading ? (
+								<div className="space-y-2">
+									<Skeleton className="h-10 w-full" />
+									<Skeleton className="h-10 w-full" />
+								</div>
+							) : !obligations || obligations.length === 0 ? (
 								<div className="py-8 text-center text-sm text-muted-foreground">
-									No incoming transfer requests pending your action.
+									No payment obligations recorded yet.
 								</div>
 							) : (
-								pendingIncomingTransfers.map((tr) => (
-									<div
-										key={tr.id}
-										className="rounded-lg border border-border bg-muted/20 p-3.5 space-y-2"
-									>
-										<div className="flex items-start justify-between">
-											<div>
-												<p className="text-sm font-semibold text-foreground">
-													{tr.task?.title || "Task Handover"}
-												</p>
-												<p className="text-xs text-muted-foreground mt-0.5">
-													From:{" "}
-													<span className="font-medium text-foreground">
-														{tr.fromUser?.fullName}
-													</span>{" "}
-													→ To:{" "}
-													<span className="font-medium text-foreground">
-														{tr.toUser?.fullName}
-													</span>
-												</p>
-											</div>
-											<Badge variant="warning" className="text-[10px]">
-												Pending
-											</Badge>
-										</div>
-
-										{tr.reason && (
-											<p className="text-xs italic text-muted-foreground bg-background/50 rounded p-2">
-												"{tr.reason}"
-											</p>
-										)}
-
-										<div className="flex items-center justify-end gap-2 pt-1">
-											<Button
-												size="sm"
-												variant="outline"
-												className="h-7 text-xs text-destructive hover:bg-destructive/10"
-												onClick={() =>
-													transferMutation.mutate({
-														id: tr.id,
-														action: "reject",
-													})
-												}
-												disabled={transferMutation.isPending}
-											>
-												Decline
-											</Button>
-											<Button
-												size="sm"
-												className="h-7 text-xs"
-												onClick={() =>
-													transferMutation.mutate({
-														id: tr.id,
-														action: "accept",
-													})
-												}
-												disabled={transferMutation.isPending}
-											>
-												Accept Handover
-											</Button>
-										</div>
-									</div>
-								))
-							)}
-						</CardContent>
-					</Card>
-
-					{/* Upcoming Deadlines */}
-					<Card>
-						<CardHeader className="flex flex-row items-center justify-between pb-3">
-							<div>
-								<CardTitle className="text-base flex items-center gap-2">
-									<Clock className="h-4 w-4 text-primary" />
-									Upcoming Task Deadlines
-								</CardTitle>
-								<CardDescription className="text-xs">
-									Milestones scheduled in the active workspace
-								</CardDescription>
-							</div>
-							<Button asChild variant="ghost" size="sm" className="text-xs">
-								<Link href="/tasks">View All</Link>
-							</Button>
-						</CardHeader>
-						<CardContent className="space-y-3 pt-0">
-							{upcomingTasks.length === 0 ? (
-								<div className="py-8 text-center text-sm text-muted-foreground">
-									No upcoming deadlines recorded.
+								<div className="rounded-lg border border-border overflow-hidden">
+									<table className="w-full text-left border-collapse text-xs">
+										<thead>
+											<tr className="border-b border-border bg-muted/40 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+												<th className="py-2.5 px-4">Client Name</th>
+												<th className="py-2.5 px-4">Project</th>
+												<th className="py-2.5 px-4 text-right">
+													{breakdownModal === "received"
+														? "Received Amount"
+														: breakdownModal === "remaining"
+															? "Remaining Balance"
+															: "Fixed Amount"}
+												</th>
+											</tr>
+										</thead>
+										<tbody className="divide-y divide-border">
+											{obligations.map((ob) => {
+												const rowAmount =
+													breakdownModal === "received"
+														? ob.totalPaid
+														: breakdownModal === "remaining"
+															? ob.outstandingBalance
+															: ob.agreedAmount;
+												const amountColor =
+													breakdownModal === "received"
+														? "text-emerald-600 dark:text-emerald-400"
+														: breakdownModal === "remaining"
+															? "text-sky-600 dark:text-sky-400"
+															: "text-foreground";
+												return (
+													<tr key={ob.id} className="hover:bg-muted/10">
+														<td className="py-3 px-4 font-semibold text-foreground">
+															{ob.payerName}
+														</td>
+														<td className="py-3 px-4 text-muted-foreground">
+															{ob.projectName || "Client Retainer"}
+														</td>
+														<td
+															className={`py-3 px-4 text-right font-bold ${amountColor}`}
+														>
+															{formatCurrency(rowAmount, ob.currency)}
+														</td>
+													</tr>
+												);
+											})}
+										</tbody>
+										<tfoot>
+											<tr className="border-t border-border bg-muted/30 font-bold">
+												<td colSpan={2} className="py-2.5 px-4 text-foreground">
+													{breakdownModal === "received"
+														? "Total Received Amount"
+														: breakdownModal === "remaining"
+															? "Total Remaining Amount"
+															: "Total Fixed Amount"}
+												</td>
+												<td
+													className={`py-2.5 px-4 text-right ${
+														breakdownModal === "received"
+															? "text-emerald-600 dark:text-emerald-400"
+															: breakdownModal === "remaining"
+																? "text-sky-600 dark:text-sky-400"
+																: "text-primary"
+													}`}
+												>
+													{metrics?.financialSummary
+														? formatCurrency(
+																breakdownModal === "received"
+																	? metrics.financialSummary.totalPaid
+																	: breakdownModal === "remaining"
+																		? metrics.financialSummary.outstanding
+																		: metrics.financialSummary.totalAgreed,
+																metrics.financialSummary.currency,
+															)
+														: "NPR 0.00"}
+												</td>
+											</tr>
+										</tfoot>
+									</table>
 								</div>
-							) : (
-								upcomingTasks.map((t) => {
-									const isOverdue =
-										t.dueDate && new Date(t.dueDate).getTime() < Date.now();
-									return (
-										<div
-											key={t.id}
-											className="flex items-center justify-between rounded-lg border border-border p-3 hover:bg-accent/40 transition-colors"
-										>
-											<div className="space-y-1">
-												<div className="flex items-center gap-2">
-													<Badge
-														variant="outline"
-														className="text-[10px] uppercase font-mono"
-													>
-														TASK-{t.referenceNum}
-													</Badge>
-													<p className="text-sm font-medium text-foreground line-clamp-1">
-														{t.title}
-													</p>
-												</div>
-												<div className="flex items-center gap-3 text-xs text-muted-foreground">
-													<span>
-														Due:{" "}
-														{t.dueDate
-															? new Date(t.dueDate).toLocaleDateString()
-															: "N/A"}
-													</span>
-													<span>•</span>
-													<span>{t.assignee?.fullName || "Unassigned"}</span>
-												</div>
-											</div>
-
-											<Badge
-												variant={
-													isOverdue
-														? "destructive"
-														: t.priority === "urgent"
-															? "destructive"
-															: t.priority === "high"
-																? "warning"
-																: "secondary"
-												}
-												className="capitalize text-xs"
-											>
-												{isOverdue ? "Overdue" : t.priority}
-											</Badge>
-										</div>
-									);
-								})
 							)}
-						</CardContent>
-					</Card>
-				</div>
+						</div>
 
-				{/* Projects Progress & Status Distribution */}
-				<div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-					{/* Active Projects */}
-					<Card className="lg:col-span-2">
-						<CardHeader className="flex flex-row items-center justify-between pb-3">
-							<div>
-								<CardTitle className="text-base flex items-center gap-2">
-									<Briefcase className="h-4 w-4 text-primary" />
-									Active Projects
-								</CardTitle>
-								<CardDescription className="text-xs">
-									Deliverable status and task progress tracking
-								</CardDescription>
-							</div>
-							<Button asChild variant="outline" size="sm" className="text-xs">
-								<Link href="/projects">Manage Projects</Link>
+						<DialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setBreakdownModal(null)}
+							>
+								Close
 							</Button>
-						</CardHeader>
-						<CardContent className="space-y-4 pt-0">
-							{projectsLoading ? (
-								<Skeleton className="h-24 w-full" />
-							) : (
-								projects?.map((proj) => (
-									<div
-										key={proj.id}
-										className="rounded-lg border border-border p-4 space-y-2.5"
-									>
-										<div className="flex items-center justify-between">
-											<div>
-												<h4 className="font-semibold text-sm text-foreground">
-													{proj.name}
-												</h4>
-												<p className="text-xs text-muted-foreground">
-													Manager: {proj.manager?.fullName || "Unassigned"}
-												</p>
-											</div>
-											<Badge variant="outline" className="capitalize text-xs">
-												{proj.status.replace("_", " ")}
-											</Badge>
-										</div>
-
-										{/* Progress Bar */}
-										<div className="space-y-1">
-											<div className="flex items-center justify-between text-xs text-muted-foreground">
-												<span>Task Completion</span>
-												<span className="font-semibold text-foreground">
-													{proj.taskStats?.progressPercentage || 0}% (
-													{proj.taskStats?.completed || 0}/
-													{proj.taskStats?.total || 0})
-												</span>
-											</div>
-											<div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-												<div
-													className="h-full bg-primary rounded-full transition-all duration-300"
-													style={{
-														width: `${proj.taskStats?.progressPercentage || 0}%`,
-													}}
-												/>
-											</div>
-										</div>
-									</div>
-								))
-							)}
-						</CardContent>
-					</Card>
-
-					{/* Task Distribution Chart */}
-					<Card>
-						<CardHeader className="pb-2">
-							<CardTitle className="text-base">Task Distribution</CardTitle>
-							<CardDescription className="text-xs">
-								Workflow stage breakdown
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="h-64 flex items-center justify-center pt-0">
-							<ResponsiveContainer width="100%" height="100%">
-								<BarChart data={statusDistribution}>
-									<XAxis
-										dataKey="name"
-										stroke="#888888"
-										fontSize={11}
-										tickLine={false}
-										axisLine={false}
-									/>
-									<YAxis
-										stroke="#888888"
-										fontSize={11}
-										tickLine={false}
-										axisLine={false}
-									/>
-									<Tooltip />
-									<Bar dataKey="count" radius={[4, 4, 0, 0]}>
-										{statusDistribution.map((entry) => (
-											<Cell key={entry.name} fill={entry.color} />
-										))}
-									</Bar>
-								</BarChart>
-							</ResponsiveContainer>
-						</CardContent>
-					</Card>
-				</div>
+							<Button asChild>
+								<Link href="/payments">Go to Payments Ledger</Link>
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
 			</div>
 		</AppShell>
 	);

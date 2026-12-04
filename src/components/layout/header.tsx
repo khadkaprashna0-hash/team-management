@@ -42,13 +42,13 @@ interface HeaderProps {
 export const Header = ({ onMenuToggle, user: propUser }: HeaderProps) => {
 	const { setTheme, theme } = useTheme();
 	const [unreadCount] = useState(0);
-	const { user: sessionUser, isAdmin, isMember } = useCurrentUser();
+	const { user: sessionUser, workspace, isAdmin, isMember } = useCurrentUser();
 
 	const activeUser = {
 		name: sessionUser?.fullName || (isMember ? "Member" : "Admin"),
 		email:
 			sessionUser?.email ||
-			(isMember ? "member@teamflow.io" : "admin@teamflow.io"),
+			(isMember ? "member@teamflow.io" : "master@taxcare.com.np"),
 		role: isAdmin ? "Workspace Admin" : "Team Member",
 		id: sessionUser?.id || (isMember ? "usr-member" : "usr-admin"),
 	};
@@ -72,7 +72,9 @@ export const Header = ({ onMenuToggle, user: propUser }: HeaderProps) => {
 				<div className="hidden sm:flex items-center gap-2 text-sm text-muted-foreground">
 					<span className="font-medium text-foreground">Workspace</span>
 					<span>/</span>
-					<span className="text-foreground font-semibold">TeamFlow Studio</span>
+					<span className="text-foreground font-semibold">
+						{workspace?.name || "TeamFlow Studio"}
+					</span>
 				</div>
 			</div>
 
@@ -214,34 +216,42 @@ export const Header = ({ onMenuToggle, user: propUser }: HeaderProps) => {
 								</Link>
 							</DropdownMenuItem>
 						)}
+						{isMember && (
+							<>
+								<DropdownMenuSeparator />
+								<DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground uppercase tracking-wider">
+									Switch Persona
+								</DropdownMenuLabel>
+								<DropdownMenuItem
+									onClick={async () => {
+										await fetch("/api/auth/switch", {
+											method: "POST",
+											headers: { "Content-Type": "application/json" },
+											body: JSON.stringify({ userId: "usr-admin" }),
+										});
+										window.location.reload();
+									}}
+									className="cursor-pointer"
+								>
+									<ArrowLeftRight className="mr-2 h-4 w-4 text-primary" />
+									<span>Switch to Admin</span>
+								</DropdownMenuItem>
+							</>
+						)}
 						<DropdownMenuSeparator />
-						<DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground uppercase tracking-wider">
-							Switch Persona
-						</DropdownMenuLabel>
 						<DropdownMenuItem
 							onClick={async () => {
-								const nextUser = isMember ? "usr-admin" : "usr-member";
-								await fetch("/api/auth/switch", {
+								await fetch("/api/auth/presence", {
 									method: "POST",
 									headers: { "Content-Type": "application/json" },
-									body: JSON.stringify({ userId: nextUser }),
-								});
-								window.location.reload();
+									body: JSON.stringify({ action: "logout" }),
+								}).catch(() => {});
+								window.location.href = "/login";
 							}}
-							className="cursor-pointer"
+							className="text-destructive focus:text-destructive cursor-pointer"
 						>
-							<ArrowLeftRight className="mr-2 h-4 w-4 text-primary" />
-							<span>Switch to {isMember ? "Admin" : "Member"}</span>
-						</DropdownMenuItem>
-						<DropdownMenuSeparator />
-						<DropdownMenuItem
-							asChild
-							className="text-destructive focus:text-destructive"
-						>
-							<Link href="/login">
-								<LogOut className="mr-2 h-4 w-4" />
-								Log out
-							</Link>
+							<LogOut className="mr-2 h-4 w-4" />
+							Log out
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>

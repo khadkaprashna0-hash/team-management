@@ -457,6 +457,37 @@ export const notifications = pgTable(
 	],
 );
 
+// --- 14. CLIENTS ---
+export const clients = pgTable(
+	"clients",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: uuid("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		name: varchar("name", { length: 255 }).notNull(),
+		contactNumber: varchar("contact_number", { length: 50 }).notNull(),
+		panNumber: varchar("pan_number", { length: 50 }).notNull(),
+		password: varchar("password", { length: 255 }).notNull(),
+		email: varchar("email", { length: 255 }),
+		address: text("address"),
+		notes: text("notes"),
+		createdBy: uuid("created_by")
+			.notNull()
+			.references(() => userProfiles.id),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		index("clients_workspace_idx").on(table.workspaceId),
+		index("clients_pan_idx").on(table.workspaceId, table.panNumber),
+	],
+);
+
 // --- RELATIONS ---
 export const userProfilesRelations = relations(userProfiles, ({ many }) => ({
 	workspaceMemberships: many(workspaceMembers),
@@ -477,6 +508,7 @@ export const workspacesRelations = relations(workspaces, ({ one, many }) => ({
 	tasks: many(tasks),
 	paymentObligations: many(paymentObligations),
 	invitations: many(workspaceInvitations),
+	clients: many(clients),
 }));
 
 export const workspaceMembersRelations = relations(
@@ -584,6 +616,17 @@ export const paymentRecordsRelations = relations(paymentRecords, ({ one }) => ({
 	}),
 	recorder: one(userProfiles, {
 		fields: [paymentRecords.recordedBy],
+		references: [userProfiles.id],
+	}),
+}));
+
+export const clientsRelations = relations(clients, ({ one }) => ({
+	workspace: one(workspaces, {
+		fields: [clients.workspaceId],
+		references: [workspaces.id],
+	}),
+	creator: one(userProfiles, {
+		fields: [clients.createdBy],
 		references: [userProfiles.id],
 	}),
 }));

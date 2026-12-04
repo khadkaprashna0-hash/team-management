@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionContext } from "@/server/auth/session";
-import { workspaceRepository } from "@/server/repositories";
+import { userRepository, workspaceRepository } from "@/server/repositories";
 
 export const GET = async (request: Request) => {
 	try {
@@ -8,9 +8,12 @@ export const GET = async (request: Request) => {
 		const requestedWs = searchParams.get("workspaceId") || undefined;
 		const { user, workspace } = await getSessionContext(requestedWs);
 
+		const activeUser =
+			(await userRepository.recordPresence(user.id, "heartbeat")) || user;
+
 		const membership = await workspaceRepository.getMember(
 			workspace.id,
-			user.id,
+			activeUser.id,
 		);
 
 		const role = membership?.role || "member";
@@ -18,7 +21,7 @@ export const GET = async (request: Request) => {
 		const isMember = role === "member";
 
 		return NextResponse.json({
-			user,
+			user: activeUser,
 			workspace,
 			membership,
 			role,
