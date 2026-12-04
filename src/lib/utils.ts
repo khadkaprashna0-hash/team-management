@@ -33,7 +33,9 @@ export const buildClientsCsv = (clients: Client[]): string => {
 		escapeCsvField(c.email),
 		escapeCsvField(c.address),
 		escapeCsvField(c.notes),
-		escapeCsvField(c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ""),
+		escapeCsvField(
+			c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "",
+		),
 	]);
 
 	return `\uFEFF${[headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n")}`;

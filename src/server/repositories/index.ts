@@ -1040,9 +1040,7 @@ export const paymentRepository = {
 				records,
 				o.dueDate,
 			);
-			const task = o.taskId
-				? store.tasks.find((t) => t.id === o.taskId)
-				: null;
+			const task = o.taskId ? store.tasks.find((t) => t.id === o.taskId) : null;
 			const project = task?.projectId
 				? store.projects.find((p) => p.id === task.projectId)
 				: null;
@@ -1712,7 +1710,8 @@ export const activityRepository = {
 
 export const workspaceBackupRepository = {
 	exportByWorkspace: async (workspaceId: string) => {
-		const workspace = store.workspaces.find((w) => w.id === workspaceId) || null;
+		const workspace =
+			store.workspaces.find((w) => w.id === workspaceId) || null;
 		const tasks = store.tasks.filter((t) => t.workspaceId === workspaceId);
 		const taskIds = new Set(tasks.map((t) => t.id));
 		const obligations = store.paymentObligations.filter(
@@ -1745,9 +1744,7 @@ export const workspaceBackupRepository = {
 
 	resetByWorkspace: async (workspaceId: string) => {
 		const taskIdsToRemove = new Set(
-			store.tasks
-				.filter((t) => t.workspaceId === workspaceId)
-				.map((t) => t.id),
+			store.tasks.filter((t) => t.workspaceId === workspaceId).map((t) => t.id),
 		);
 		const obligationIdsToRemove = new Set(
 			store.paymentObligations
@@ -1756,15 +1753,20 @@ export const workspaceBackupRepository = {
 		);
 
 		const removed = {
-			clients: store.clients.filter((c) => c.workspaceId === workspaceId).length,
-			projects: store.projects.filter((p) => p.workspaceId === workspaceId).length,
+			clients: store.clients.filter((c) => c.workspaceId === workspaceId)
+				.length,
+			projects: store.projects.filter((p) => p.workspaceId === workspaceId)
+				.length,
 			tasks: taskIdsToRemove.size,
-			activities: store.activities.filter((a) => a.workspaceId === workspaceId).length,
+			activities: store.activities.filter((a) => a.workspaceId === workspaceId)
+				.length,
 			paymentObligations: obligationIdsToRemove.size,
 		};
 
 		store.clients = store.clients.filter((c) => c.workspaceId !== workspaceId);
-		store.projects = store.projects.filter((p) => p.workspaceId !== workspaceId);
+		store.projects = store.projects.filter(
+			(p) => p.workspaceId !== workspaceId,
+		);
 		store.tasks = store.tasks.filter((t) => t.workspaceId !== workspaceId);
 		store.subtasks = store.subtasks.filter(
 			(s) => !taskIdsToRemove.has(s.taskId),

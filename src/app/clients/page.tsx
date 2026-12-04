@@ -2,12 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-	Activity,
 	Building2,
-	Check,
 	ChevronRight,
 	ContactRound,
-	Copy,
 	Download,
 	Edit3,
 	Eye,
@@ -22,7 +19,6 @@ import {
 	ShieldCheck,
 	Trash2,
 	Upload,
-	User,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -33,14 +29,11 @@ import {
 	type ParsedClientCsvRow,
 	parseClientsCsv,
 } from "@/lib/utils";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
 	CardContent,
 	CardDescription,
-	CardFooter,
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
@@ -68,12 +61,6 @@ export default function ClientsPage() {
 	const [createDialogOpen, setCreateDialogOpen] = useState(false);
 	const [editDialogOpen, setEditDialogOpen] = useState(false);
 	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-
-	// Visibility maps for passwords (by client id)
-	const [visiblePasswords, setVisiblePasswords] = useState<
-		Record<string, boolean>
-	>({});
-	const [copiedField, setCopiedField] = useState<string | null>(null);
 
 	// Create Form states
 	const [name, setName] = useState("");
@@ -122,28 +109,6 @@ export default function ClientsPage() {
 			generated += chars.charAt(Math.floor(Math.random() * chars.length));
 		}
 		return generated;
-	};
-
-	// Copy to clipboard helper
-	const copyToClipboard = async (text: string, label: string, key: string) => {
-		try {
-			await navigator.clipboard.writeText(text);
-			setCopiedField(key);
-			toast.success(`${label} copied to clipboard!`);
-			setTimeout(() => {
-				setCopiedField((curr) => (curr === key ? null : curr));
-			}, 2000);
-		} catch {
-			toast.error("Failed to copy to clipboard");
-		}
-	};
-
-	// Toggle password visibility for a specific client card
-	const togglePasswordVisibility = (id: string) => {
-		setVisiblePasswords((prev) => ({
-			...prev,
-			[id]: !prev[id],
-		}));
 	};
 
 	// Create Mutation
@@ -318,8 +283,8 @@ export default function ClientsPage() {
 				c.name.toLowerCase().includes(query) ||
 				c.panNumber.toLowerCase().includes(query) ||
 				c.contactNumber.toLowerCase().includes(query) ||
-				(c.email && c.email.toLowerCase().includes(query)) ||
-				(c.address && c.address.toLowerCase().includes(query))
+				c.email?.toLowerCase().includes(query) ||
+				c.address?.toLowerCase().includes(query)
 			);
 		}) || [];
 
@@ -369,9 +334,7 @@ export default function ClientsPage() {
 				);
 			}
 			if (data.errors?.length) {
-				toast.error(
-					`${data.errors.length} row(s) skipped: ${data.errors[0]}`,
-				);
+				toast.error(`${data.errors.length} row(s) skipped: ${data.errors[0]}`);
 			}
 			queryClient.invalidateQueries({ queryKey: ["clients"] });
 			queryClient.invalidateQueries({ queryKey: ["activities"] });
@@ -487,7 +450,10 @@ export default function ClientsPage() {
 												/>
 												{importFileName && (
 													<p className="text-xs text-muted-foreground">
-														Selected: <span className="font-medium">{importFileName}</span>
+														Selected:{" "}
+														<span className="font-medium">
+															{importFileName}
+														</span>
 													</p>
 												)}
 											</div>
@@ -554,205 +520,212 @@ export default function ClientsPage() {
 						)}
 
 						{isAdmin && (
-							<Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+							<Dialog
+								open={createDialogOpen}
+								onOpenChange={setCreateDialogOpen}
+							>
 								<DialogTrigger asChild>
 									<Button className="shadow-xs">
 										<Plus className="mr-2 h-4 w-4" />
 										Add Client Details
 									</Button>
 								</DialogTrigger>
-							<DialogContent className="max-w-lg">
-								<form onSubmit={handleCreate}>
-									<DialogHeader>
-										<DialogTitle className="flex items-center gap-2">
-											<Building2 className="h-5 w-5 text-primary" />
-											New Client Details
-										</DialogTitle>
-										<DialogDescription>
-											Add a client with name, contact number, PAN number, and
-											password.
-										</DialogDescription>
-									</DialogHeader>
+								<DialogContent className="max-w-lg">
+									<form onSubmit={handleCreate}>
+										<DialogHeader>
+											<DialogTitle className="flex items-center gap-2">
+												<Building2 className="h-5 w-5 text-primary" />
+												New Client Details
+											</DialogTitle>
+											<DialogDescription>
+												Add a client with name, contact number, PAN number, and
+												password.
+											</DialogDescription>
+										</DialogHeader>
 
-									<div className="space-y-4 py-4 max-h-[70vh] overflow-y-auto px-1">
-										{/* Name */}
-										<div className="space-y-1.5">
-											<label
-												htmlFor="c-name"
-												className="text-xs font-semibold text-foreground flex items-center gap-1"
+										<div className="space-y-4 py-4 max-h-[70vh] overflow-y-auto px-1">
+											{/* Name */}
+											<div className="space-y-1.5">
+												<label
+													htmlFor="c-name"
+													className="text-xs font-semibold text-foreground flex items-center gap-1"
+												>
+													<Building2 className="h-3.5 w-3.5 text-muted-foreground" />
+													Client Name / Company Name *
+												</label>
+												<Input
+													id="c-name"
+													placeholder="e.g. Himalayan Tech Innovations Pvt. Ltd."
+													value={name}
+													onChange={(e) => setName(e.target.value)}
+													required
+												/>
+											</div>
+
+											{/* Contact Number & PAN Number Grid */}
+											<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+												<div className="space-y-1.5">
+													<label
+														htmlFor="c-contact"
+														className="text-xs font-semibold text-foreground flex items-center gap-1"
+													>
+														<Phone className="h-3.5 w-3.5 text-muted-foreground" />
+														Contact Number *
+													</label>
+													<Input
+														id="c-contact"
+														placeholder="e.g. +977-9801234567"
+														value={contactNumber}
+														onChange={(e) => setContactNumber(e.target.value)}
+														required
+													/>
+												</div>
+
+												<div className="space-y-1.5">
+													<label
+														htmlFor="c-pan"
+														className="text-xs font-semibold text-foreground flex items-center gap-1"
+													>
+														<ShieldCheck className="h-3.5 w-3.5 text-muted-foreground" />
+														PAN Number *
+													</label>
+													<Input
+														id="c-pan"
+														placeholder="e.g. 601928374"
+														value={panNumber}
+														onChange={(e) => setPanNumber(e.target.value)}
+														required
+													/>
+												</div>
+											</div>
+
+											{/* Password */}
+											<div className="space-y-1.5">
+												<div className="flex items-center justify-between">
+													<label
+														htmlFor="c-password"
+														className="text-xs font-semibold text-foreground flex items-center gap-1"
+													>
+														<KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+														Password *
+													</label>
+													<Button
+														type="button"
+														variant="ghost"
+														size="sm"
+														className="h-6 px-2 text-[11px] text-primary hover:text-primary/80"
+														onClick={() =>
+															setPassword(generateRandomPassword())
+														}
+													>
+														<RefreshCw className="mr-1 h-3 w-3" />
+														Generate
+													</Button>
+												</div>
+												<div className="relative">
+													<Input
+														id="c-password"
+														type={showCreatePassword ? "text" : "password"}
+														placeholder="Enter or generate client password"
+														value={password}
+														onChange={(e) => setPassword(e.target.value)}
+														className="pr-10"
+														required
+													/>
+													<Button
+														type="button"
+														variant="ghost"
+														size="sm"
+														className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+														onClick={() =>
+															setShowCreatePassword((prev) => !prev)
+														}
+														title={
+															showCreatePassword
+																? "Hide password"
+																: "Show password"
+														}
+													>
+														{showCreatePassword ? (
+															<EyeOff className="h-4 w-4" />
+														) : (
+															<Eye className="h-4 w-4" />
+														)}
+													</Button>
+												</div>
+											</div>
+
+											{/* Optional Email & Address */}
+											<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+												<div className="space-y-1.5">
+													<label
+														htmlFor="c-email"
+														className="text-xs font-semibold text-foreground flex items-center gap-1"
+													>
+														<Mail className="h-3.5 w-3.5 text-muted-foreground" />
+														Email (Optional)
+													</label>
+													<Input
+														id="c-email"
+														type="email"
+														placeholder="client@example.com"
+														value={email}
+														onChange={(e) => setEmail(e.target.value)}
+													/>
+												</div>
+
+												<div className="space-y-1.5">
+													<label
+														htmlFor="c-address"
+														className="text-xs font-semibold text-foreground flex items-center gap-1"
+													>
+														<MapPin className="h-3.5 w-3.5 text-muted-foreground" />
+														Address (Optional)
+													</label>
+													<Input
+														id="c-address"
+														placeholder="e.g. Kathmandu, Nepal"
+														value={address}
+														onChange={(e) => setAddress(e.target.value)}
+													/>
+												</div>
+											</div>
+
+											{/* Notes */}
+											<div className="space-y-1.5">
+												<label
+													htmlFor="c-notes"
+													className="text-xs font-semibold text-foreground"
+												>
+													Notes & Remarks (Optional)
+												</label>
+												<Textarea
+													id="c-notes"
+													placeholder="Account terms, primary point of contact, or special instructions..."
+													value={notes}
+													onChange={(e) => setNotes(e.target.value)}
+													rows={2}
+												/>
+											</div>
+										</div>
+
+										<DialogFooter>
+											<Button
+												type="button"
+												variant="outline"
+												onClick={() => setCreateDialogOpen(false)}
 											>
-												<Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-												Client Name / Company Name *
-											</label>
-											<Input
-												id="c-name"
-												placeholder="e.g. Himalayan Tech Innovations Pvt. Ltd."
-												value={name}
-												onChange={(e) => setName(e.target.value)}
-												required
-											/>
-										</div>
-
-										{/* Contact Number & PAN Number Grid */}
-										<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-											<div className="space-y-1.5">
-												<label
-													htmlFor="c-contact"
-													className="text-xs font-semibold text-foreground flex items-center gap-1"
-												>
-													<Phone className="h-3.5 w-3.5 text-muted-foreground" />
-													Contact Number *
-												</label>
-												<Input
-													id="c-contact"
-													placeholder="e.g. +977-9801234567"
-													value={contactNumber}
-													onChange={(e) => setContactNumber(e.target.value)}
-													required
-												/>
-											</div>
-
-											<div className="space-y-1.5">
-												<label
-													htmlFor="c-pan"
-													className="text-xs font-semibold text-foreground flex items-center gap-1"
-												>
-													<ShieldCheck className="h-3.5 w-3.5 text-muted-foreground" />
-													PAN Number *
-												</label>
-												<Input
-													id="c-pan"
-													placeholder="e.g. 601928374"
-													value={panNumber}
-													onChange={(e) => setPanNumber(e.target.value)}
-													required
-												/>
-											</div>
-										</div>
-
-										{/* Password */}
-										<div className="space-y-1.5">
-											<div className="flex items-center justify-between">
-												<label
-													htmlFor="c-password"
-													className="text-xs font-semibold text-foreground flex items-center gap-1"
-												>
-													<KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
-													Password *
-												</label>
-												<Button
-													type="button"
-													variant="ghost"
-													size="sm"
-													className="h-6 px-2 text-[11px] text-primary hover:text-primary/80"
-													onClick={() => setPassword(generateRandomPassword())}
-												>
-													<RefreshCw className="mr-1 h-3 w-3" />
-													Generate
-												</Button>
-											</div>
-											<div className="relative">
-												<Input
-													id="c-password"
-													type={showCreatePassword ? "text" : "password"}
-													placeholder="Enter or generate client password"
-													value={password}
-													onChange={(e) => setPassword(e.target.value)}
-													className="pr-10"
-													required
-												/>
-												<Button
-													type="button"
-													variant="ghost"
-													size="sm"
-													className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-													onClick={() => setShowCreatePassword((prev) => !prev)}
-													title={
-														showCreatePassword
-															? "Hide password"
-															: "Show password"
-													}
-												>
-													{showCreatePassword ? (
-														<EyeOff className="h-4 w-4" />
-													) : (
-														<Eye className="h-4 w-4" />
-													)}
-												</Button>
-											</div>
-										</div>
-
-										{/* Optional Email & Address */}
-										<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-											<div className="space-y-1.5">
-												<label
-													htmlFor="c-email"
-													className="text-xs font-semibold text-foreground flex items-center gap-1"
-												>
-													<Mail className="h-3.5 w-3.5 text-muted-foreground" />
-													Email (Optional)
-												</label>
-												<Input
-													id="c-email"
-													type="email"
-													placeholder="client@example.com"
-													value={email}
-													onChange={(e) => setEmail(e.target.value)}
-												/>
-											</div>
-
-											<div className="space-y-1.5">
-												<label
-													htmlFor="c-address"
-													className="text-xs font-semibold text-foreground flex items-center gap-1"
-												>
-													<MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-													Address (Optional)
-												</label>
-												<Input
-													id="c-address"
-													placeholder="e.g. Kathmandu, Nepal"
-													value={address}
-													onChange={(e) => setAddress(e.target.value)}
-												/>
-											</div>
-										</div>
-
-										{/* Notes */}
-										<div className="space-y-1.5">
-											<label
-												htmlFor="c-notes"
-												className="text-xs font-semibold text-foreground"
-											>
-												Notes & Remarks (Optional)
-											</label>
-											<Textarea
-												id="c-notes"
-												placeholder="Account terms, primary point of contact, or special instructions..."
-												value={notes}
-												onChange={(e) => setNotes(e.target.value)}
-												rows={2}
-											/>
-										</div>
-									</div>
-
-									<DialogFooter>
-										<Button
-											type="button"
-											variant="outline"
-											onClick={() => setCreateDialogOpen(false)}
-										>
-											Cancel
-										</Button>
-										<Button type="submit" disabled={createMutation.isPending}>
-											{createMutation.isPending
-												? "Adding..."
-												: "Save Client Details"}
-										</Button>
-									</DialogFooter>
-								</form>
-							</DialogContent>
-						</Dialog>
+												Cancel
+											</Button>
+											<Button type="submit" disabled={createMutation.isPending}>
+												{createMutation.isPending
+													? "Adding..."
+													: "Save Client Details"}
+											</Button>
+										</DialogFooter>
+									</form>
+								</DialogContent>
+							</Dialog>
 						)}
 					</div>
 				</div>
@@ -853,7 +826,9 @@ export default function ClientsPage() {
 					<Card className="p-12 text-center">
 						<ContactRound className="mx-auto h-10 w-10 text-muted-foreground/60" />
 						<h3 className="mt-4 text-base font-semibold text-foreground">
-							{searchQuery ? "No matching clients found" : "No clients added yet"}
+							{searchQuery
+								? "No matching clients found"
+								: "No clients added yet"}
 						</h3>
 						<p className="mt-1 text-sm text-muted-foreground max-w-sm mx-auto">
 							{searchQuery
@@ -1132,8 +1107,8 @@ export default function ClientsPage() {
 
 						<div className="py-2 text-xs text-muted-foreground">
 							<p>
-								All recorded contact numbers, PAN numbers, and stored credentials
-								for this client will be permanently purged.
+								All recorded contact numbers, PAN numbers, and stored
+								credentials for this client will be permanently purged.
 							</p>
 						</div>
 
@@ -1150,7 +1125,9 @@ export default function ClientsPage() {
 								onClick={handleDelete}
 								disabled={deleteMutation.isPending}
 							>
-								{deleteMutation.isPending ? "Deleting..." : "Yes, Delete Client"}
+								{deleteMutation.isPending
+									? "Deleting..."
+									: "Yes, Delete Client"}
 							</Button>
 						</DialogFooter>
 					</DialogContent>
@@ -1159,4 +1136,3 @@ export default function ClientsPage() {
 		</AppShell>
 	);
 }
-

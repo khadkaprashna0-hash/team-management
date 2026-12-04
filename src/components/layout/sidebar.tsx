@@ -21,14 +21,12 @@ import { cn } from "@/lib/utils";
 interface SidebarProps {
 	className?: string;
 	pendingTransfersCount?: number;
-	unreadNotificationsCount?: number;
 	onClose?: () => void;
 }
 
 export const Sidebar = ({
 	className,
 	pendingTransfersCount = 0,
-	unreadNotificationsCount = 0,
 	onClose,
 }: SidebarProps) => {
 	const pathname = usePathname();

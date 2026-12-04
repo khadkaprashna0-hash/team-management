@@ -99,12 +99,12 @@ export default function PaymentsPage() {
 	const [paymentNotes, setPaymentNotes] = useState("");
 
 	// Reversal form
-	const [selectedRecordId, setSelectedRecordId] = useState("");
+	const [selectedRecordId] = useState("");
 	const [reversalReason, setReversalReason] = useState("");
 
 	// Filter & Search state
-	const [statusFilter, setStatusFilter] = useState("all");
-	const [searchQuery, setSearchQuery] = useState("");
+	const [statusFilter] = useState("all");
+	const [searchQuery] = useState("");
 	const [selectedLedgerClient, setSelectedLedgerClient] =
 		useState<Client | null>(null);
 	const [clientAgreedDrafts, setClientAgreedDrafts] = useState<
@@ -112,21 +112,19 @@ export default function PaymentsPage() {
 	>({});
 
 	// Fetch obligations
-	const {
-		data: obligations,
-		isLoading,
-		error,
-	} = useQuery<PaymentObligationWithSummary[]>({
-		queryKey: ["payment-obligations"],
-		queryFn: async () => {
-			const res = await fetch("/api/payments/obligations");
-			if (!res.ok) {
-				const err = await res.json();
-				throw new Error(err.error || "Failed to load payment ledger");
-			}
-			return res.json();
+	const { data: obligations, error } = useQuery<PaymentObligationWithSummary[]>(
+		{
+			queryKey: ["payment-obligations"],
+			queryFn: async () => {
+				const res = await fetch("/api/payments/obligations");
+				if (!res.ok) {
+					const err = await res.json();
+					throw new Error(err.error || "Failed to load payment ledger");
+				}
+				return res.json();
+			},
 		},
-	});
+	);
 
 	// Fetch tasks for obligation selection
 	const { data: tasks } = useQuery<Task[]>({
@@ -393,8 +391,7 @@ export default function PaymentsPage() {
 				notes: `Client retainer for ${client.name}`,
 			});
 
-			const payAmount =
-				mode === "half" ? agreedAmountNum / 2 : agreedAmountNum;
+			const payAmount = mode === "half" ? agreedAmountNum / 2 : agreedAmountNum;
 
 			await recordPaymentMutation.mutateAsync({
 				obligationId: createdOb.id,
@@ -402,9 +399,7 @@ export default function PaymentsPage() {
 				paymentDate: new Date().toISOString(),
 				paymentMethod: "bank_transfer",
 				notes:
-					mode === "half"
-						? "Half payment (50%)"
-						: "Full payment settlement",
+					mode === "half" ? "Half payment (50%)" : "Full payment settlement",
 			});
 
 			setClientAgreedDrafts((prev) => {
@@ -436,10 +431,7 @@ export default function PaymentsPage() {
 			amount: amountToPay.toFixed(2),
 			paymentDate: new Date().toISOString(),
 			paymentMethod: "bank_transfer",
-			notes:
-				mode === "half"
-					? "Half payment (50%)"
-					: "Full payment settlement",
+			notes: mode === "half" ? "Half payment (50%)" : "Full payment settlement",
 		});
 	};
 
@@ -567,16 +559,14 @@ export default function PaymentsPage() {
 
 			const q = searchQuery.toLowerCase().trim();
 			if (!q) return true;
-			const hasMatchingRef = o.records.some(
-				(r) =>
-					r.transactionReference &&
-					r.transactionReference.toLowerCase().includes(q),
+			const hasMatchingRef = o.records.some((r) =>
+				r.transactionReference?.toLowerCase().includes(q),
 			);
 			return (
 				o.payerName.toLowerCase().includes(q) ||
 				o.payeeName.toLowerCase().includes(q) ||
-				(o.taskTitle && o.taskTitle.toLowerCase().includes(q)) ||
-				(o.notes && o.notes.toLowerCase().includes(q)) ||
+				o.taskTitle?.toLowerCase().includes(q) ||
+				o.notes?.toLowerCase().includes(q) ||
 				hasMatchingRef
 			);
 		}) || [];
@@ -1097,7 +1087,7 @@ export default function PaymentsPage() {
 
 													{/* Received % */}
 													<td className="py-3.5 px-4 text-center">
-														<div className="inline-flex flex-col items-center gap-1 min-w-[68px]">
+														<div className="inline-flex flex-col items-center gap-1 min-w-17">
 															<span
 																className={`font-semibold text-xs ${
 																	paidPercent >= 100
@@ -1241,8 +1231,8 @@ export default function PaymentsPage() {
 										{clientObs.length === 0 &&
 										unbilledClientTasks.length === 0 ? (
 											<div className="py-8 text-center text-sm text-muted-foreground">
-												No tasks or payment obligations recorded for this
-												client yet.
+												No tasks or payment obligations recorded for this client
+												yet.
 											</div>
 										) : (
 											<div className="rounded-lg border border-border overflow-hidden">

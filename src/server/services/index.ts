@@ -136,8 +136,7 @@ export const workspaceService = {
 				?.toLowerCase()
 				.replace(/[^a-z0-9._-]/g, "") || "";
 		const resolvedEmail =
-			email?.trim() ||
-			(firstToken ? `${firstToken}@taxcare.com.np` : "");
+			email?.trim() || (firstToken ? `${firstToken}@taxcare.com.np` : "");
 		if (!resolvedEmail) {
 			throw new Error("Member email or name is required.");
 		}
@@ -982,16 +981,16 @@ export const clientService = {
 			throw new Error("Forbidden: Only administrators can add client details.");
 		}
 
-		if (!data.name || !data.name.trim()) {
+		if (!data.name?.trim()) {
 			throw new Error("Client name is required.");
 		}
-		if (!data.contactNumber || !data.contactNumber.trim()) {
+		if (!data.contactNumber?.trim()) {
 			throw new Error("Contact number is required.");
 		}
-		if (!data.panNumber || !data.panNumber.trim()) {
+		if (!data.panNumber?.trim()) {
 			throw new Error("PAN number is required.");
 		}
-		if (!data.password || !data.password.trim()) {
+		if (!data.password?.trim()) {
 			throw new Error("Password is required.");
 		}
 
@@ -1125,7 +1124,7 @@ export const activityService = {
 	): Promise<TaskActivity> => {
 		const { workspace } = await getAuthenticatedContext(userId, workspaceId);
 
-		if (!data.title || !data.title.trim()) {
+		if (!data.title?.trim()) {
 			throw new Error("Activity title is required.");
 		}
 

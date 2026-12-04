@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
 	"vcs": {
 		"enabled": true,
 		"clientKind": "git",
@@ -14,7 +14,11 @@
 			"!dist",
 			"!node_modules",
 			"!playwright-report",
-			"!test-results"
+			"!test-results",
+			"!**/*.test.ts",
+			"!**/*_journal.json",
+			"!**/*_snapshot.json",
+			"!**/*.md"
 		]
 	},
 	"formatter": {
@@ -24,7 +28,10 @@
 	"linter": {
 		"enabled": true,
 		"rules": {
-			"preset": "recommended"
+			"preset": "recommended",
+			"performance": {
+				"noImgElement": "off"
+			}
 		}
 	},
 	"css": {
@@ -41,7 +48,7 @@
 		"enabled": true,
 		"actions": {
 			"source": {
-				"organizeImports": "on"
+				"organizeImports": "off"
 			}
 		}
 	}

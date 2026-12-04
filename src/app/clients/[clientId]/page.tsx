@@ -313,11 +313,7 @@ function ClientDetailContent() {
 		if (!client) return;
 
 		const receivedNum = Number(fillReceivedInput);
-		if (
-			!fillReceivedInput ||
-			Number.isNaN(receivedNum) ||
-			receivedNum <= 0
-		) {
+		if (!fillReceivedInput || Number.isNaN(receivedNum) || receivedNum <= 0) {
 			toast.error("Please enter a valid received amount greater than 0.");
 			return;
 		}
@@ -482,7 +478,12 @@ function ClientDetailContent() {
 								{client.contactNumber}
 							</span>
 							<div className="flex items-center gap-1.5">
-								<Button asChild variant="outline" size="sm" className="h-7 text-xs">
+								<Button
+									asChild
+									variant="outline"
+									size="sm"
+									className="h-7 text-xs"
+								>
 									<a href={`tel:${client.contactNumber}`}>Call</a>
 								</Button>
 								<Button
@@ -1066,7 +1067,9 @@ function ClientDetailContent() {
 								onClick={() => deleteMutation.mutate()}
 								disabled={deleteMutation.isPending}
 							>
-								{deleteMutation.isPending ? "Deleting..." : "Yes, Delete Client"}
+								{deleteMutation.isPending
+									? "Deleting..."
+									: "Yes, Delete Client"}
 							</Button>
 						</DialogFooter>
 					</DialogContent>

@@ -57,7 +57,9 @@ const ONLINE_THRESHOLD_MS = 2 * 60 * 1000;
 
 const isMemberOnline = (m: WorkspaceMember): boolean => {
 	if (!m.user?.isOnline || !m.user?.lastActiveAt) return false;
-	return Date.now() - new Date(m.user.lastActiveAt).getTime() <= ONLINE_THRESHOLD_MS;
+	return (
+		Date.now() - new Date(m.user.lastActiveAt).getTime() <= ONLINE_THRESHOLD_MS
+	);
 };
 
 const formatDateTime = (iso?: string | null): string => {
@@ -461,7 +463,9 @@ export default function MembersPage() {
 													<span
 														title={online ? "Online now" : "Offline"}
 														className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-background ${
-															online ? "bg-emerald-500" : "bg-muted-foreground/40"
+															online
+																? "bg-emerald-500"
+																: "bg-muted-foreground/40"
 														}`}
 													/>
 												</div>
@@ -478,7 +482,8 @@ export default function MembersPage() {
 														</Badge>
 													</div>
 													<p className="text-xs text-muted-foreground">
-														{m.user?.email} • {m.user?.jobTitle || "Collaborator"}
+														{m.user?.email} •{" "}
+														{m.user?.jobTitle || "Collaborator"}
 													</p>
 													<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground pt-0.5">
 														<span className="inline-flex items-center gap-1">
@@ -542,18 +547,17 @@ export default function MembersPage() {
 													</Badge>
 												)}
 
-												{m.role !== "owner" &&
-													m.userId !== currentUser?.id && (
-														<Button
-															variant="ghost"
-															size="icon"
-															className="h-8 w-8 text-muted-foreground hover:text-destructive"
-															onClick={() => setDeletingMember(m)}
-															title="Remove member"
-														>
-															<Trash2 className="h-4 w-4" />
-														</Button>
-													)}
+												{m.role !== "owner" && m.userId !== currentUser?.id && (
+													<Button
+														variant="ghost"
+														size="icon"
+														className="h-8 w-8 text-muted-foreground hover:text-destructive"
+														onClick={() => setDeletingMember(m)}
+														title="Remove member"
+													>
+														<Trash2 className="h-4 w-4" />
+													</Button>
+												)}
 											</div>
 										</div>
 									);
@@ -671,10 +675,7 @@ export default function MembersPage() {
 								>
 									Cancel
 								</Button>
-								<Button
-									type="submit"
-									disabled={updateMemberMutation.isPending}
-								>
+								<Button type="submit" disabled={updateMemberMutation.isPending}>
 									{updateMemberMutation.isPending
 										? "Saving..."
 										: "Save Changes"}

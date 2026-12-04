@@ -564,7 +564,7 @@ export default function TasksPage() {
 
 						<div className="flex items-center gap-2">
 							<Select value={statusFilter} onValueChange={setStatusFilter}>
-								<SelectTrigger className="w-[130px]">
+								<SelectTrigger className="w-32.5">
 									<SelectValue placeholder="Status" />
 								</SelectTrigger>
 								<SelectContent>
@@ -578,7 +578,7 @@ export default function TasksPage() {
 							</Select>
 
 							<Select value={priorityFilter} onValueChange={setPriorityFilter}>
-								<SelectTrigger className="w-[130px]">
+								<SelectTrigger className="w-32.5">
 									<SelectValue placeholder="Priority" />
 								</SelectTrigger>
 								<SelectContent>

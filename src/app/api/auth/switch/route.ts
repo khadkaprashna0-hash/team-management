@@ -9,7 +9,10 @@ export const POST = async (request: Request) => {
 
 		const cookieStore = await cookies();
 		const prevUserId = cookieStore.get("teamflow_active_user")?.value;
-		if ((!prevUserId || prevUserId === "usr-admin") && validUserId === "usr-member") {
+		if (
+			(!prevUserId || prevUserId === "usr-admin") &&
+			validUserId === "usr-member"
+		) {
 			return NextResponse.json(
 				{ error: "Administrators cannot switch to a member account." },
 				{ status: 403 },

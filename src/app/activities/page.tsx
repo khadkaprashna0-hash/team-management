@@ -42,7 +42,6 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import type { Client, TaskActivity } from "@/types";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -326,31 +325,31 @@ function ActivitiesContent() {
 
 	const filteredActivities = customActivities.filter((act) => {
 		if (categoryFilter !== "all") {
-				const actCat = act.metadata?.category
-					? String(act.metadata.category).trim()
-					: "";
-				if (actCat !== categoryFilter) {
-					return false;
-				}
-			}
-			const q = searchQuery.toLowerCase().trim();
-			if (!q) return true;
-			const actionText = formatActionLabel(act).toLowerCase();
-			const actorName = act.actor?.fullName?.toLowerCase() || "";
-			const taskTitle = act.task?.title?.toLowerCase() || "";
-			const clientName = act.client?.name?.toLowerCase() || "";
-			const actNotes = act.metadata?.notes
-				? String(act.metadata.notes).toLowerCase()
+			const actCat = act.metadata?.category
+				? String(act.metadata.category).trim()
 				: "";
-			return (
-				actionText.includes(q) ||
-				actorName.includes(q) ||
-				taskTitle.includes(q) ||
-				clientName.includes(q) ||
-				actNotes.includes(q) ||
-				act.entityType.toLowerCase().includes(q)
-			);
-		});
+			if (actCat !== categoryFilter) {
+				return false;
+			}
+		}
+		const q = searchQuery.toLowerCase().trim();
+		if (!q) return true;
+		const actionText = formatActionLabel(act).toLowerCase();
+		const actorName = act.actor?.fullName?.toLowerCase() || "";
+		const taskTitle = act.task?.title?.toLowerCase() || "";
+		const clientName = act.client?.name?.toLowerCase() || "";
+		const actNotes = act.metadata?.notes
+			? String(act.metadata.notes).toLowerCase()
+			: "";
+		return (
+			actionText.includes(q) ||
+			actorName.includes(q) ||
+			taskTitle.includes(q) ||
+			clientName.includes(q) ||
+			actNotes.includes(q) ||
+			act.entityType.toLowerCase().includes(q)
+		);
+	});
 
 	const pendingCategoryClients =
 		categoryFilter !== "all"
@@ -553,7 +552,7 @@ function ActivitiesContent() {
 
 					<div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
 						<Select value={clientFilter} onValueChange={setClientFilter}>
-							<SelectTrigger className="w-full sm:w-[200px] h-9 text-xs">
+							<SelectTrigger className="w-full sm:w-50 h-9 text-xs">
 								<SelectValue placeholder="Filter by client" />
 							</SelectTrigger>
 							<SelectContent>
@@ -567,7 +566,7 @@ function ActivitiesContent() {
 						</Select>
 
 						<Select value={categoryFilter} onValueChange={setCategoryFilter}>
-							<SelectTrigger className="w-full sm:w-[170px] h-9 text-xs">
+							<SelectTrigger className="w-full sm:w-42.5 h-9 text-xs">
 								<SelectValue placeholder="Category" />
 							</SelectTrigger>
 							<SelectContent>
@@ -592,7 +591,7 @@ function ActivitiesContent() {
 								<Skeleton className="h-16 w-full" />
 							</div>
 						) : filteredActivities.length === 0 &&
-						  pendingCategoryClients.length === 0 ? (
+							pendingCategoryClients.length === 0 ? (
 							<div className="p-12 text-center text-sm text-muted-foreground">
 								<Activity className="mx-auto h-9 w-9 text-muted-foreground/60 mb-3" />
 								<p className="font-semibold text-foreground">
@@ -730,7 +729,7 @@ function ActivitiesContent() {
 													onClick={() =>
 														toggleCompleteMutation.mutate({
 															activityId: act.id,
-															isCompleted: !Boolean(act.metadata?.isCompleted),
+															isCompleted: !act.metadata?.isCompleted,
 														})
 													}
 													disabled={toggleCompleteMutation.isPending}
