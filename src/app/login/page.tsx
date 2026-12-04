@@ -31,25 +31,24 @@ export default function LoginPage() {
 
 		setLoading(true);
 		try {
-			const normalizedEmail = email.trim().toLowerCase();
-			if (normalizedEmail === "master@taxcare.com.np") {
-				if (password !== "cmwte4so77@") {
-					toast.error("Invalid master admin password.");
-					return;
-				}
-				await fetch("/api/auth/switch", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ userId: "usr-admin" }),
-				});
-				toast.success("Welcome back, Master Admin!");
-				router.push("/dashboard");
+			const res = await fetch("/api/auth/login", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					email: email.trim(),
+					password,
+				}),
+			});
+			const data = await res.json();
+			if (!res.ok) {
+				toast.error(data.error || "Invalid email or password.");
 				return;
 			}
-
-			await new Promise((resolve) => setTimeout(resolve, 400));
-			toast.success("Signed in successfully!");
+			toast.success(
+				`Welcome back, ${data.user?.fullName || "User"}!`,
+			);
 			router.push("/dashboard");
+			router.refresh();
 		} catch {
 			toast.error("Failed to authenticate. Please check your credentials.");
 		} finally {

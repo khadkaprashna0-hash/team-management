@@ -11,55 +11,56 @@ export interface SessionContext {
 export const getSessionContext = async (
 	requestedWorkspaceId?: string,
 ): Promise<SessionContext> => {
-	let userId = "usr-admin"; // Default fallback user for dev/testing (Admin account)
+	let userId: string | null = null;
 
 	try {
 		const cookieStore = await cookies();
 		const activeUserCookie = cookieStore.get("teamflow_active_user")?.value;
-		if (
-			activeUserCookie &&
-			(activeUserCookie === "usr-admin" || activeUserCookie === "usr-member")
-		) {
-			userId = activeUserCookie;
-		}
-	} catch {
-		// Serverless or unconfigured environment fallback
-	}
-
-	try {
-		const supabase = await createServerSupabaseClient();
-		const {
-			data: { user: authUser },
-		} = await supabase.auth.getUser();
-
-		if (authUser?.id) {
-			const existingProfile = await userRepository.getById(authUser.id);
-			if (existingProfile) {
-				userId = existingProfile.id;
-			} else {
-				const newProfile = await userRepository.upsertProfile({
-					id: authUser.id,
-					email: authUser.email || "user@example.com",
-					fullName:
-						authUser.user_metadata?.full_name ||
-						authUser.email?.split("@")[0] ||
-						"User",
-				});
-				userId = newProfile.id;
+		if (activeUserCookie) {
+			const cookieUser = await userRepository.getById(activeUserCookie);
+			if (cookieUser) {
+				userId = cookieUser.id;
 			}
 		}
 	} catch {
-		// Serverless or unconfigured Supabase environment fallback
-		if (userId !== "usr-member") {
-			userId = "usr-admin";
+		// Ignore cookie access errors outside request context
+	}
+
+	if (!userId) {
+		try {
+			const supabase = await createServerSupabaseClient();
+			const {
+				data: { user: authUser },
+			} = await supabase.auth.getUser();
+
+			if (authUser?.id) {
+				const existingProfile = await userRepository.getById(authUser.id);
+				if (existingProfile) {
+					userId = existingProfile.id;
+				} else {
+					const newProfile = await userRepository.upsertProfile({
+						id: authUser.id,
+						email: authUser.email || "user@example.com",
+						fullName:
+							authUser.user_metadata?.full_name ||
+							authUser.email?.split("@")[0] ||
+							"User",
+					});
+					userId = newProfile.id;
+				}
+			}
+		} catch {
+			// Supabase unconfigured
 		}
 	}
 
-	const user =
-		(await userRepository.getById(userId)) ||
-		(await userRepository.getById("usr-admin"));
+	if (!userId) {
+		throw new Error("Unauthorized: Please sign in.");
+	}
+
+	const user = await userRepository.getById(userId);
 	if (!user) {
-		throw new Error("Unable to resolve session user profile.");
+		throw new Error("Unauthorized: Unable to resolve session user profile.");
 	}
 
 	const workspaces = await workspaceRepository.listForUser(userId);
